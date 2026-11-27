@@ -57,7 +57,7 @@ for (const { name, text } of all) {
     const r = m.regionOf(code); if (r) same("区域", m.setRegion(code, r.value));
     const im = m.imageOf(code); if (im) { same("图", m.setImage(code, im.name)); same("像到多少", m.setThreshold(code, im.threshold)); }
     const q = m.quotedOf(code); if (q) same("文字", m.setQuoted(code, q.value));
-    if (["go", "use", "setting", "reset"].includes(s.kind)) { const a = m.argOf(code); if (a) same("参数", m.setArg(code, a.value)); }
+    if (["go", "use", "setting", "reset", "read"].includes(s.kind)) { const a = m.argOf(code); if (a) same("参数", m.setArg(code, a.value)); }
     if (s.kind === "pause" || s.kind === "longWait") { const x = m.secondsOf(code); if (x) same("秒数", m.setSeconds(code, x.value)); }
     if (m.withCode(rawLine, code) !== rawLine) fail(name, `L${s.line} 缩进或注释没保住`);
     // 4. Edits touch only their lines: removing a statement takes exactly its lines; a copy adds exactly them.
@@ -107,6 +107,9 @@ const cases = [
   ["只有注释的脚本插第一句：不多空行、末尾换行保留", () => m.insert("# hello\n", { kind: "top" }, ["等待 1秒"]).text, "# hello\n等待 1秒\n"],
   ["CRLF 的脚本插入后仍是 CRLF", () => m.insert("等待 1秒\r\n如果看到 \"x\"@1,2,3,4\r\n  点 \"a\"@1,2,3,4\r\n", { kind: "first", parent: 2, branch: "else" }, ["点 \"b\"@1,2,3,4"]).text,
     "等待 1秒\r\n如果看到 \"x\"@1,2,3,4\r\n  点 \"a\"@1,2,3,4\r\n否则\r\n  点 \"b\"@1,2,3,4\r\n"],
+  ["读 和 报账号：认得出，取值卡与收尾卡", () => { const d = m.read("等 \"设置\"@0,0,9,9\n读 编号@1,2,3,4\n读 昵称@左:1,2,3,4\n点 \"名帖\"@0,0,9,9\n等 \"名帖\"@0,0,9,9\n读 区服@区服框\n报账号");
+    return m.allStmts(d).map((s) => `${s.kind}/${m.GROUP[s.kind]}`).join(",") + "|" + (m.write(d) === d.text) + "|" + m.argOf("读 区服@区服框").value + "|" + m.setArg("读 编号@1,2,3,4", "昵称"); },
+    "wait/run,read/value,read/value,tap/act,wait/run,read/value,account/end|true|区服|读 昵称@1,2,3,4"],
 ];
 let caseFails = 0;
 for (const [name, run, want] of cases) { const got = run(); if (got !== want) { caseFails++; console.log(`没通过：${name}\n  得到 ${JSON.stringify(got)}\n  应为 ${JSON.stringify(want)}`); } }

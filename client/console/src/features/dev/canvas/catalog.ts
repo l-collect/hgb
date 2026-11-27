@@ -14,7 +14,7 @@ export interface Item {
   make: (c: MakeCtx) => string[] | "field";
   when?: (c: MakeCtx) => boolean;
 }
-export const MENUS: [string, string][] = [["run", "走到哪"], ["act", "操作"], ["if", "判断"], ["loop", "反复"], ["end", "复用与收尾"]];
+export const MENUS: [string, string][] = [["run", "走到哪"], ["act", "操作"], ["value", "取值"], ["if", "判断"], ["loop", "反复"], ["end", "复用与收尾"]];
 
 export const ITEMS: Item[] = [
   { id: "go", kind: "go", group: "run", menu: "run", icon: "→", label: "去", hint: "去某个页面", make: (c) => [`去 ${c.page ?? "页面名"}`] },
@@ -27,6 +27,9 @@ export const ITEMS: Item[] = [
   { id: "tapBlank", kind: "tap", group: "act", menu: "act", icon: "☝", label: "点空白", hint: "点目标旁的空白处", make: (c) => [`点空白 "文字"@${c.full} 偏 0,200`] },
   { id: "drag", kind: "drag", group: "act", menu: "act", icon: "↔", label: "拖", hint: "从锚点旁拖", make: (c) => [`拖 "文字"@${c.full} 偏 0,0 到 0,-200`] },
   { id: "reset", kind: "reset", group: "act", menu: "act", icon: "↺", label: "清零", hint: "清零点击次数", make: () => ["清零 计数名"] },
+  { id: "readUid", kind: "read", group: "value", menu: "value", icon: "⌕", label: "读编号", hint: "刚等到的画面上读编号", make: (c) => [`读 编号@${c.full}`] },
+  { id: "readName", kind: "read", group: "value", menu: "value", icon: "⌕", label: "读昵称", hint: "刚等到的画面上读昵称", make: (c) => [`读 昵称@${c.full}`] },
+  { id: "readServer", kind: "read", group: "value", menu: "value", icon: "⌕", label: "读区服", hint: "刚等到的画面上读区服", make: (c) => [`读 区服@${c.full}`] },
   { id: "ifSee", kind: "ifSee", group: "if", menu: "if", icon: "◇", label: "如果看到", hint: "带两条支路", make: (c) => [`如果看到 "文字"@${c.full} 最多 3秒`] },
   { id: "ifNot", kind: "ifNot", group: "if", menu: "if", icon: "◇", label: "如果没看到", hint: "没看到时做", make: (c) => [`如果没看到 "文字"@${c.full} 最多 3秒`] },
   { id: "ifHas", kind: "ifHas", group: "if", menu: "if", icon: "◇", label: "如果有", hint: "刚等到的画面上有没有", make: (c) => [`如果有 "文字"@${c.full}`] },
@@ -40,6 +43,7 @@ export const ITEMS: Item[] = [
   { id: "result", kind: "result", group: "end", menu: "end", icon: "⚑", label: "结果", hint: "写一句结果", make: () => ["结果 \"完成\""] },
   { id: "stop", kind: "stop", group: "end", menu: "end", icon: "■", label: "停下", hint: "写明原因停下", make: () => ["停下 \"原因\""] },
   { id: "report", kind: "report", group: "end", menu: "end", icon: "⇪", label: "上报", hint: "排后续任务", make: () => ["上报 事件名"] },
+  { id: "account", kind: "account", group: "end", menu: "end", icon: "☑", label: "报账号", hint: "报前面读到的编号、昵称、区服", make: () => ["报账号"] },
 ];
 
 /** What usually comes after [kind]: the short menu when a line is dragged out to empty space. */

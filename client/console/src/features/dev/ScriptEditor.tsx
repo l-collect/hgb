@@ -71,9 +71,11 @@ const pointBefore = (before: string) => /^\s*(点|点空白)\s*$/.test(before) |
 export const STATEMENTS: [string, string][] = [
   ["去", "按页面图最短路线去该页面"], ["等", "等到画面有这些"], ["点", "等它出现，找到，点它"], ["点空白", "点目标旁的空白处"], ["分情况", "等到其中一种，走那一支"],
   ["如果看到", "只有一个条件时"], ["如果没看到", "画面没有这个条件时"], ["如果有", "刚等到的画面上有没有（不再等）"], ["如果红点", "刚等到的画面上有没有红点"], ["如果颜色", "某块区域有多少这种颜色"], ["否则", "如果…不成立时"], ["按设置", "按这次的设置走"],
-  ["拖", "从目标旁拖到另一处"], ["扫描网格", "一帧批量扫描 M×N 网格或列表"], ["逐个", "对每个值做一遍，{名} 换成值"], ["直到", "反复做，直到看到"], ["反复", "最多 N 次，用“跳出”提前结束"], ["跳出", "结束所在的“反复”"], ["清零", "清零某处的点击次数"], ["上报", "上报事件，让服务端排后续任务"], ["启动游戏", "启动并等游戏到前台"], ["用", "调用片段"], ["结果", "写一句结果"], ["停下", "写明原因停下"], ["长等待", "放宽本步无进展看门狗秒数"], ["等待", "干等几秒"],
+  ["拖", "从目标旁拖到另一处"], ["扫描网格", "一帧批量扫描 M×N 网格或列表"], ["逐个", "对每个值做一遍，{名} 换成值"], ["直到", "反复做，直到看到"], ["反复", "最多 N 次，用“跳出”提前结束"], ["跳出", "结束所在的“反复”"], ["清零", "清零某处的点击次数"], ["上报", "上报事件，让服务端排后续任务"], ["读", "读刚等到的画面上一块的文字：编号、昵称、区服"], ["报账号", "报前面读到的编号、昵称（和区服）"], ["启动游戏", "启动并等游戏到前台"], ["用", "调用片段"], ["结果", "写一句结果"], ["停下", "写明原因停下"], ["长等待", "放宽本步无进展看门狗秒数"], ["等待", "干等几秒"],
 ];
 const LEADING = new Set(STATEMENTS.map(([w]) => w));
+/** What 读 may read (the engine's READ_NAMES), each then given its place: `读 编号@x,y,宽,高`. */
+const READS: [string, string][] = [["编号", "角色编号，报账号从中取数字"], ["昵称", "角色昵称"], ["区服", "可不读；读了账号名带上区服"]];
 const MODIFIERS = new Set(["且", "或", "没有", "没看到", "图", "色", "容差", "页", "偏", "大小", "步进", "格大小", "点偏", "锚", "命中格", "最多", "计", "最上", "最下", "最左", "最右", "整行", "空白", "开", "关", "其他", "没有值"]);
 
 /** Colors each part of a line: its statement word, quoted text, @region, numbers, comments, and a case's name. */
@@ -375,6 +377,8 @@ function completer(names: () => ScriptNames) {
     if (m) return list(names().snippets, "function", context.pos - m[1].length);
     m = /^\s*去\s+(\S*)$/.exec(before);
     if (m) return list(names().pages, "constant", context.pos - m[1].length);
+    m = /^\s*读\s+(\S*)$/.exec(before);
+    if (m) return { from: context.pos - m[1].length, options: READS.map(([label, info]) => ({ label, detail: info, type: "constant" })) };
     m = /\{([^{}\s|]*)$/.exec(before);
     if (m) {
       const after = line.text.slice(context.pos - line.from);

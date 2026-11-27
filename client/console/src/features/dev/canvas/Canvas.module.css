@@ -22,6 +22,7 @@
   --tint: var(--color-primary); --tint-bg: var(--color-primary-soft); }
 .node[data-group="run"] { --tint: var(--color-run); --tint-bg: var(--color-run-bg); }
 .node[data-group="if"] { --tint: var(--color-warn); --tint-bg: var(--color-warn-bg); }
+.node[data-group="value"] { --tint: var(--color-ok); --tint-bg: var(--color-ok-bg); }
 .node[data-group="loop"] { --tint: var(--color-primary); --tint-bg: var(--color-primary-soft); }
 .node[data-group="end"], .node[data-group="raw"] { --tint: var(--color-muted); --tint-bg: var(--color-line-soft); }
 .node[data-group="raw"] { background: var(--color-line-soft); border-style: dashed; color: var(--color-muted); }
@@ -212,6 +213,7 @@
 .ic[data-group="run"] { background: var(--color-run-bg); color: var(--color-run); }
 .ic[data-group="act"], .ic[data-group="loop"] { background: var(--color-primary-soft); color: var(--color-primary); }
 .ic[data-group="if"] { background: var(--color-warn-bg); color: var(--color-warn); }
+.ic[data-group="value"] { background: var(--color-ok-bg); color: var(--color-ok); }
 .ic[data-group="end"], .ic[data-group="raw"] { background: var(--color-line-soft); color: var(--color-muted); }
 .toScript { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 20px 24px; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-lg); overflow: auto; min-height: 0; }
 .toScript > b { font-size: 15px; }

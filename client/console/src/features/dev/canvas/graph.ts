@@ -50,12 +50,13 @@ export interface LookCtx {
 const ICON: Partial<Record<Kind, string>> = {
   go: "→", wait: "⏱", pause: "⌛", longWait: "⌛", launch: "▶", tap: "☝", drag: "↔", scan: "▦", quiz: "?", reset: "↺",
   ifSee: "◇", ifNot: "◇", ifHas: "◇", ifRed: "◇", ifColor: "◇", cases: "⑂", setting: "⑂", repeat: "⟳", until: "⟳", each: "⟳",
-  exit: "⤴", use: "⧉", result: "⚑", stop: "■", report: "⇪", raw: "…",
+  exit: "⤴", use: "⧉", result: "⚑", stop: "■", report: "⇪", raw: "…", read: "⌕", account: "☑",
 };
 const TITLE: Partial<Record<Kind, string>> = {
   go: "去", wait: "等", pause: "等一会", longWait: "长等待", launch: "启动游戏", drag: "拖", scan: "扫描网格", quiz: "答题", reset: "清零",
   ifSee: "如果看到", ifNot: "如果没看到", ifHas: "如果有", ifRed: "如果红点", ifColor: "如果颜色", cases: "分情况", setting: "按配置项分",
   repeat: "反复", until: "直到", each: "逐个", exit: "跳出", use: "片段", result: "结果", stop: "停下", report: "上报", raw: "原样",
+  read: "读", account: "报账号",
 };
 /** The two exits of a yes/no, said the way the line reads. */
 export const YES_NO: Partial<Record<Kind, [string, string]>> = {
@@ -111,6 +112,8 @@ export function look(s: Stmt, raw: string, ctx: LookCtx): Look {
     case "exit": return { ...base, body: ["跳出反复"] };
     case "use": { const n = argOf(code)?.value ?? ""; const c = ctx.snippetLines(n); return { ...base, body: [n], right: c ? `${c} 句` : null, sub: "双击进入片段" }; }
     case "result": case "stop": return { ...base, body: [quotedOf(code)?.value ?? rest] };
+    case "read": return { ...base, body: [argOf(code)?.value || "—"], sub: "读这块的文字", thumb: region ? { region } : null };
+    case "account": return { ...base, body: ["上报读到的账号"], sub: "编号 · 昵称（· 区服）" };
     default: return { ...base, body: [code] };
   }
 }

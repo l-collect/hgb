@@ -9,9 +9,11 @@ import { stripComment } from "../settingUse";
 export type Kind =
   | "go" | "wait" | "pause" | "longWait" | "launch"
   | "tap" | "drag" | "scan" | "quiz" | "reset"
+  /** 读 编号/昵称/区服@区域: a text read off the screen just waited for, for 报账号. */
+  | "read"
   | "ifSee" | "ifNot" | "ifHas" | "ifRed" | "ifColor" | "cases" | "setting"
   | "repeat" | "until" | "each" | "exit"
-  | "use" | "result" | "stop" | "report"
+  | "use" | "result" | "stop" | "report" | "account"
   /** A line of a 分情况 / 按设置 / 扫描网格 block: a case, a value, or a label (有 / 无 / 最后 / 还有). */
   | "case"
   /** 否则, under the 如果… right above it. */
@@ -19,15 +21,15 @@ export type Kind =
   /** A line this reading does not know: shown as it is, edited in the script. */
   | "raw";
 
-/** What a node is for: its colour on the board (走到哪 · 操作 · 判断 · 反复 · 复用与收尾). */
-export type Group = "run" | "act" | "if" | "loop" | "end" | "raw";
+/** What a node is for: its colour on the board (走到哪 · 操作 · 取值 · 判断 · 反复 · 复用与收尾). */
+export type Group = "run" | "act" | "value" | "if" | "loop" | "end" | "raw";
 
 const WORDS: Record<string, Kind> = {
   去: "go", 等: "wait", 等待: "pause", 长等待: "longWait", 启动游戏: "launch",
   点: "tap", 点空白: "tap", 拖: "drag", 扫描网格: "scan", 答题: "quiz", 清零: "reset",
   如果看到: "ifSee", 如果没看到: "ifNot", 如果有: "ifHas", 如果红点: "ifRed", 如果颜色: "ifColor", 分情况: "cases", 按设置: "setting",
   反复: "repeat", 直到: "until", 逐个: "each", 跳出: "exit",
-  用: "use", 结果: "result", 停下: "stop", 上报: "report",
+  用: "use", 结果: "result", 停下: "stop", 上报: "report", 读: "read", 报账号: "account",
 };
 export const GROUP: Record<Kind, Group> = {
   go: "run", wait: "run", pause: "run", longWait: "run", launch: "run",
@@ -35,6 +37,7 @@ export const GROUP: Record<Kind, Group> = {
   ifSee: "if", ifNot: "if", ifHas: "if", ifRed: "if", ifColor: "if", cases: "if", setting: "if",
   repeat: "loop", until: "loop", each: "loop", exit: "end",
   use: "end", result: "end", stop: "end", report: "end", case: "if", else: "if", raw: "raw",
+  read: "value", account: "end",
 };
 /** Statements whose indented lines are statements again. */
 export const BLOCKS = new Set<Kind>(["ifSee", "ifNot", "ifHas", "ifRed", "ifColor", "repeat", "until", "each"]);
