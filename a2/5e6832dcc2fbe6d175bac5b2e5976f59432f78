@@ -1,0 +1,29 @@
+client/console/src/features/dev/canvas/script.ts
+  s_c2a38cbb0e2e6b::t_73966098b6cbf1 11,29,39
+client/console/src/features/dev/canvas/Drawer.tsx
+  s_c2a38cbb0e2e6b::t_73966098b6cbf1 159-161
+client/console/src/features/dev/ScriptEditor.tsx
+  s_c2a38cbb0e2e6b::t_73966098b6cbf1 61
+client/console/src/features/dev/canvas/catalog.ts
+  s_c2a38cbb0e2e6b::t_73966098b6cbf1 39
+client/console/src/features/dev/canvas/graph.ts
+  s_c2a38cbb0e2e6b::t_73966098b6cbf1 53,57,96
+client/console/src/features/dev/Workspace.tsx
+  s_c2a38cbb0e2e6b::t_73966098b6cbf1 78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a25e6832dcc2fbe6d175bac5b2e5976f59432f78",
+  "prompts": {},
+  "sessions": {
+    "s_c2a38cbb0e2e6b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e58d86e-1a70-488d-9eae-6c5fb6a83b43",
+        "model": "unknown"
+      },
+      "human_author": "Class Liu <1659488338@qq.com>"
+    }
+  }
+}
