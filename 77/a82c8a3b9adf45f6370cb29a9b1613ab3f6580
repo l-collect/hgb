@@ -1,0 +1,50 @@
+client/console/src/features/dev/ElementEditor.tsx
+  s_c2a38cbb0e2e6b::t_9a5955bd69025a 1,9,26-28,48,56,58-60,80,83-86,90,92-96,164-167,169-171,173-177,179,181,199-207,209-212,220-221,225-228,230-231,280,282,312-314,317-323,325-328,332-337,340-341,390-418,421,424-433,435-442,446-453,458-459,516,539-540,549,554,596-600
+  s_c2a38cbb0e2e6b::t_95bbd257253e95 148
+  s_c2a38cbb0e2e6b::t_d0038bc55339e3 343-346,351,470,490
+  s_c2a38cbb0e2e6b::t_5ccedaca10b237 126,132
+  s_c2a38cbb0e2e6b::t_94391fd92d276c 2-3,6-8,10,12,15-25,29-41,49-55,57,61-66,68-73,75-76,78-79,81-82,87-89,91,98-119,121-125,127-131,135-147,150-152,155-163,168,172,180,182-198,208,213-219,223-224,232-269,271-279,281,283-311,315-316,324,329-331,338-339,342,347-350,353-355,357-375,377-387,419,422-423,434,443-445,454-456,460,462-468,471-489,491,493-500,502-515,517-521,523-532,534-538,541-548,550-553,555-575,578-582,587,591-595,601-608
+  s_c2a38cbb0e2e6b::t_de2dc7076b9bdd 533,586
+  s_c2a38cbb0e2e6b::t_4d28c3c074f10d 153-154
+  s_c2a38cbb0e2e6b::t_80a5c2c2893976 97,356,492
+  s_c2a38cbb0e2e6b::t_a3c730a2b1d757 388-389
+  s_c2a38cbb0e2e6b::t_467cb2b893787b 4-5,11,13-14,42-47,67,74,77,120,178,222,229,270,376,461,469,501,522,577,589-590
+  s_c2a38cbb0e2e6b::t_2d69de9e686ce4 133-134,149,352,420,457,576,583-585,588
+client/console/src/features/dev/vision.ts
+  s_c2a38cbb0e2e6b::t_eaa19bbc386d90 37-47,51,57
+  s_c2a38cbb0e2e6b::t_f75267d8b38630 1-35,48-50,52-56,58-183
+  s_c2a38cbb0e2e6b::t_9a5955bd69025a 36
+client/console/src/features/dev/elements.ts
+  s_c2a38cbb0e2e6b::t_eaa19bbc386d90 64,105-109,112-133,193
+  s_c2a38cbb0e2e6b::t_d0038bc55339e3 14
+  s_c2a38cbb0e2e6b::t_f75267d8b38630 1-13,15-63,65-104,110-111,134-192,194-208
+client/console/src/features/dev/useLooks.ts
+  s_c2a38cbb0e2e6b::t_12ce35b674af8f 1-50,52,54-55,57-65,68-73,78-84,87-93,95,97-147
+  s_c2a38cbb0e2e6b::t_eaa19bbc386d90 56,74-77,85
+  s_c2a38cbb0e2e6b::t_80a5c2c2893976 51,53,66-67,86,94,96
+client/console/src/features/dev/elements.test.mjs
+  s_c2a38cbb0e2e6b::t_3e199c08fa6abc 57-58
+  s_c2a38cbb0e2e6b::t_26d07f55bafa05 1-49,55,59,64-90
+  s_c2a38cbb0e2e6b::t_5e5021c6f6f009 50-54,56,60-63
+client/console/src/features/dev/ElementEditor.module.css
+  s_c2a38cbb0e2e6b::t_94391fd92d276c 1-104,108-110
+  s_c2a38cbb0e2e6b::t_95bbd257253e95 107
+  s_c2a38cbb0e2e6b::t_de2dc7076b9bdd 106
+  s_c2a38cbb0e2e6b::t_9e4ea4c80fe1a3 105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "77a82c8a3b9adf45f6370cb29a9b1613ab3f6580",
+  "prompts": {},
+  "sessions": {
+    "s_c2a38cbb0e2e6b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e58d86e-1a70-488d-9eae-6c5fb6a83b43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Class Liu <1659488338@qq.com>"
+    }
+  }
+}
