@@ -1,0 +1,128 @@
+client/console/src/features/dev/config/fields.ts
+  s_c2a38cbb0e2e6b::t_6dc9ee7c5d7b2d 14-15,81
+client/console/src/features/dev/colors.ts
+  s_c2a38cbb0e2e6b::t_8dac0e02e62b98 2,48-49,51,53-54,56-58,60-63,66,68
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 42-46,52,55,64-65,67
+client/console/src/features/dev/canvas/Canvas.tsx
+  s_c2a38cbb0e2e6b::t_6f8f2f999fa461 21,209-211
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 17,30,197,216-217,510
+  s_c2a38cbb0e2e6b::t_aaef654f2bce7f 16,28,62,107,111,113,119,135,214-215,218,236,261,263,278,291-292,315,342,478,490-491,494,496
+client/console/src/features/dev/Picker.module.css
+  s_c2a38cbb0e2e6b::t_707fcc337accf1 1
+client/console/src/features/dev/SpotPanels.tsx
+  s_c2a38cbb0e2e6b::t_707fcc337accf1 9
+  s_c2a38cbb0e2e6b::t_8dac0e02e62b98 3,20-21,65-66,68-69,74,81,84-85,92
+client/console/src/features/dev/Workspace.tsx
+  s_c2a38cbb0e2e6b::t_98d68147f830a2 5,24-25,27-28,56,58-72,74-80,356,369-370,387-393,405,407-410,432,436,441,447,449,451,456-459,592,700,710,752
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 31,444
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 992
+client/console/src/features/dev/settingUse.ts
+  s_c2a38cbb0e2e6b::t_8fb89fdb0179e1 5-9,17-21,23-27,29,32-33,42,55-57,59-62,64,69,71-77,79-83,90,94-100,102-103,112-113,115,117,119,125-127,129-132,135-136,138,140-143,164-170,174-179,184-195,211-212,215-221,224-230,246-255,277-280,290-292,297,315,323-324,327-330,335-341,343-344,346,348-355,359,362-364,369-371,376
+  s_c2a38cbb0e2e6b::t_6f8f2f999fa461 197-203,311
+  s_c2a38cbb0e2e6b::t_6190e9062538e9 12-16,78,104,114,118,120-124
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 85,91,101,107-108,110-111,116,128,145,180-183,307-310,319-320
+  s_c2a38cbb0e2e6b::t_f8dcc37e9c7d62 109
+  s_c2a38cbb0e2e6b::t_98d68147f830a2 58
+  s_c2a38cbb0e2e6b::t_1fbe43efab44e0 196,312
+client/console/src/features/dev/layout.ts
+  s_c2a38cbb0e2e6b::t_6dc9ee7c5d7b2d 1-62,91-105
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 63-90
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 106-116
+client/console/src/features/dev/Interruptions.tsx
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 8,30-34,43,53,80
+client/console/src/features/dev/SamplesPage.tsx
+  s_c2a38cbb0e2e6b::t_8dac0e02e62b98 1,11-13,16,77,81,223,256,266,271-272,297,332,334,358,428-430,434,437,442,444-446,449-450,502-503,511,520
+  s_c2a38cbb0e2e6b::t_f775b07afce440 4,10,340,468-469
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 273
+client/console/src/features/dev/config/UsesView.tsx
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 56-59,69,100
+  s_c2a38cbb0e2e6b::t_6190e9062538e9 5,11-13,15,17,23,34,64,78-80,131,136,145
+client/console/src/features/dev/GamePage.tsx
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 2,4-5,55
+client/console/src/features/dev/canvas/Drawer.tsx
+  s_c2a38cbb0e2e6b::t_b8d89a22161a39 3,8,10-11,13,17-18,30,43-44,48-49,51,56-61,63-67,70-72,85-89,91,94,96,98-99,104,106-110,112,115-117,119-128,130-142,154,156,220-226,229-232,234-236,240-246,249-255,258-259,263,265,269-276,279,281-290,292-302,305,307-309,311,319,324,332,337,373,384,391,393,397-399,401-403,405-409,412,414,416,422-424
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 9,52,62,90,114,129,157,217-218,233,237-239,248,277-278,280,291,323,326-331,376,392
+  s_c2a38cbb0e2e6b::t_ca8d806e7385dd 247,349,363
+client/console/src/features/dev/sentence.tsx
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 4,45,63-65
+  s_c2a38cbb0e2e6b::t_8dac0e02e62b98 1,3,9-10,13-14,16,18,30,39-40,44,53,58,61,80,83-84,86
+client/console/src/features/dev/FrameReplay.tsx
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 1,32-33,42,46
+client/console/src/features/dev/ScreenPick.tsx
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 18-20,22,24,39,41,49,55,107,137,141,144,152,159-160
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 4,48,51-54,56-59,85,110
+  s_c2a38cbb0e2e6b::t_d16c85f47ea86a 146
+client/console/src/features/dev/ScriptEditor.tsx
+  s_c2a38cbb0e2e6b::t_707fcc337accf1 463
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 381,408-410,703-705
+  s_c2a38cbb0e2e6b::t_98d68147f830a2 13,484-485,498,503-504,507,547,672,697,701,706,719,723-724,744-745,755-756
+  s_c2a38cbb0e2e6b::t_6f8f2f999fa461 15
+  s_c2a38cbb0e2e6b::t_f775b07afce440 27,29,32-33,38-43,45-46,48-50,57-66,68-70,72-74,76,78,87,89,92,95,98-99,112,118,120-127,131,140-141,180-181,184-188,191-193,212,217-218,259,261-263,273-274,276,305,322,350-363,371-372,374-375,387,390,398,400,405-407,411-413,418,422-435,438-442,446,452,454
+  s_c2a38cbb0e2e6b::t_f8dcc37e9c7d62 382
+client/console/src/features/dev/canvas/roundtrip.test.mjs
+  s_c2a38cbb0e2e6b::t_bd6d01e1005e97 10-12
+  s_c2a38cbb0e2e6b::t_5eea7b8db87e76 146
+  s_c2a38cbb0e2e6b::t_b8d89a22161a39 13-15,63-65,67-68,89-90,94,96,99,106-109,111-145,147-150,166,168-178
+  s_c2a38cbb0e2e6b::t_f8dcc37e9c7d62 80-81,95,151-165
+client/console/src/features/dev/api.ts
+  s_c2a38cbb0e2e6b::t_6dc9ee7c5d7b2d 33
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 243-245
+client/console/src/features/dev/FrameTools.tsx
+  s_c2a38cbb0e2e6b::t_8dac0e02e62b98 1,6,8,21-22,60,91,98,109,113,153,156-161,163-164,185,197,199-206
+client/console/src/features/dev/library.tsx
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 48-50
+  s_c2a38cbb0e2e6b::t_8dac0e02e62b98 1-47,51-64
+client/console/src/features/dev/config/NewConfigDialog.tsx
+  s_c2a38cbb0e2e6b::t_6dc9ee7c5d7b2d 30
+client/console/src/features/dev/canvas/nodes.tsx
+  s_c2a38cbb0e2e6b::t_aaef654f2bce7f 50,83
+  s_c2a38cbb0e2e6b::t_eb3056590c4714 99
+client/console/src/features/dev/config/uses.ts
+  s_c2a38cbb0e2e6b::t_6190e9062538e9 123-126,131,134,136-137,139,191
+  s_c2a38cbb0e2e6b::t_8fb89fdb0179e1 3,7,14,80,82-86,88,98-100,129-130,132-133,158-159,163-164,174-180,188,190
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 115,117-122,147-151
+client/console/src/features/dev/config/ConfigPanel.tsx
+  s_c2a38cbb0e2e6b::t_6dc9ee7c5d7b2d 72
+client/console/src/features/dev/canvas/Canvas.module.css
+  s_c2a38cbb0e2e6b::t_a8c29b98688435 97-98
+client/console/src/features/dev/PageGraph.tsx
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 9,167-171,175,199,206
+client/console/src/features/dev/canvas/script.ts
+  s_c2a38cbb0e2e6b::t_5e4931d764a2df 3-4,10-13,15-17,19,28-35,38-41,44,46-55,69,71,122-126,128,142,147-148,239,251,254-256,259-271,276-277,279-283,286-296,299-320,327-358,361,367,369-370,372-373,375,377-378,380-381,387,389-391,396-403,426,441-443,446-459,482-483,487,502,514,539-540,568-569
+  s_c2a38cbb0e2e6b::t_aaef654f2bce7f 574
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 120,321-326,444-445,484-486,548-549
+  s_c2a38cbb0e2e6b::t_6f8f2f999fa461 560-564
+client/console/src/features/dev/canvas/graph.ts
+  s_c2a38cbb0e2e6b::t_aaef654f2bce7f 7-9,21,38,48,53-54,57-58,60-69,71,73,82-92,94,96-98,100,102-104,106-112,114,117-124,136,138,206-207,213-214,218-222,226,231-236,244-246,272-273,283-284,310-314,316,323-326
+  s_c2a38cbb0e2e6b::t_d04d393bd9d3b5 336
+client/console/src/features/jobs/stepLine.ts
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 6-7,21,23
+client/console/src/features/dev/config/ops.ts
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 123-124
+  s_c2a38cbb0e2e6b::t_6dc9ee7c5d7b2d 52,77,111,128,152
+client/console/src/features/jobs/stepLine.test.mjs
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 5
+client/console/src/features/dev/canvas/catalog.ts
+  s_c2a38cbb0e2e6b::t_aaef654f2bce7f 5-11,23-25,28-29,31-47,49,52,59-63,69-71
+  s_c2a38cbb0e2e6b::t_d40e38fec09e5e 12-13
+client/console/src/features/dev/config/ConfigForm.tsx
+  s_c2a38cbb0e2e6b::t_6190e9062538e9 41,117,130,141
+client/console/src/features/dev/runs.ts
+  s_c2a38cbb0e2e6b::t_578b747b2353a9 20-21,29,31,33-38,82,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e3c2a5ce21497ea3ae44561d046dde4c69fee2a6",
+  "prompts": {},
+  "sessions": {
+    "s_c2a38cbb0e2e6b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e58d86e-1a70-488d-9eae-6c5fb6a83b43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Class Liu <1659488338@qq.com>"
+    }
+  }
+}
