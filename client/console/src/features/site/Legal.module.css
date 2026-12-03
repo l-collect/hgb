@@ -3,43 +3,47 @@
 .home a { color: var(--color-primary); }
 .home a:hover { text-decoration: underline; text-decoration-color: currentColor; }
 .home a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 4px; }
-.wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 
-.top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--color-bg) 92%, transparent); border-bottom: 1px solid var(--color-line);
-  backdrop-filter: blur(8px); }
-.bar { max-width: 1200px; margin: 0 auto; padding: 0 24px; min-height: 64px; display: flex; align-items: center; gap: 24px; }
-.home .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; color: var(--color-ink); text-decoration: none; font-size: 19px; font-weight: 600; letter-spacing: 1px; }
+.top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--color-bg) 70%, transparent); backdrop-filter: blur(8px); }
+.bar { max-width: 1080px; margin: 0 auto; padding: 0 24px; min-height: 64px; display: flex; align-items: center; gap: 24px; }
+.home .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; color: var(--color-ink); text-decoration: none; font-size: 17px; font-weight: 500; }
 .home .brand:hover { color: var(--color-ink); }
 .home .brandSmall { font-size: 15px; margin-right: 8px; }
 .home .docs { color: var(--color-muted); text-decoration: none; font-weight: 500; }
-.home .cta { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;
+.home .cta { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: var(--radius-pill); font-weight: 500; text-decoration: none; white-space: nowrap;
   background: var(--color-primary); color: var(--color-on-primary); }
 .home .cta:hover { background: var(--color-primary-hover); color: var(--color-on-primary); }
-.foot { border-top: 1px solid var(--color-line); background: var(--color-surface); font-size: 14px; }
+.foot { font-size: 14px; }
 .foot .row { padding-top: 28px; padding-bottom: 28px; }
 /* Text links reach 44 high, the touch target every link gets. */
 .home .docs, .foot .row a { display: inline-flex; align-items: center; min-height: 44px; }
 
-.legal { padding-top: 48px; padding-bottom: 64px; max-width: 800px; display: flex; flex-direction: column; gap: 16px; }
-.legal h1 { font-size: clamp(28px, 4vw, 36px); font-weight: 600; }
-.legal h2 { margin-top: 16px; font-size: 22px; font-weight: 600; }
-.legal ul { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; }
-.tableWrap { overflow-x: auto; }
-.legal table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.legal th, .legal td { padding: 8px 10px; border-bottom: 1px solid var(--color-line); text-align: left; vertical-align: top; }
-.legal th { font-weight: 600; background: var(--color-surface); }
+.home { position: relative; isolation: isolate; }
+.home::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 auto 0; height: 420px; pointer-events: none;
+  background: radial-gradient(45% 70% at 6% 0%, var(--color-aurora-1) 0, transparent 70%), radial-gradient(40% 60% at 40% 0%, var(--color-aurora-2) 0, transparent 70%),
+    radial-gradient(45% 70% at 72% 0%, var(--color-aurora-3) 0, transparent 70%), radial-gradient(35% 60% at 100% 10%, var(--color-aurora-4) 0, transparent 70%);
+}
+/* The text's column is named dev: the kit's gradient card changes by its width. */
+.legal { container: dev / inline-size; padding-top: 24px; padding-bottom: 64px; max-width: 1080px; display: flex; flex-direction: column; gap: 14px; font-size: 15px; line-height: 26px; }
+.hero { flex-direction: column; align-items: flex-start; gap: 12px; padding: 36px 40px; } .hero p { max-width: 760px; } .date { color: var(--color-muted); }
+.legal h1 { font-size: 32px; line-height: 42px; font-weight: 500; }
+.legal h2 { margin-top: 22px; font-size: 22px; line-height: 30px; font-weight: 500; }
+.legal b { font-weight: 500; }
+.legal ul { list-style: none; margin: 0; padding: 10px 22px; border-radius: var(--radius-xl); background: var(--color-surface); box-shadow: var(--shadow-sm); }
+.legal li { position: relative; padding: 10px 0 10px 24px; } .legal li::before { content: ""; position: absolute; left: 2px; top: 19px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent-4); }
+.legal li:nth-child(2n)::before { background: var(--color-accent-1); } .legal li:nth-child(3n)::before { background: var(--color-accent-5); }
+.note { border-radius: var(--radius-xl); background: var(--color-tint-3); padding: 18px 22px; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.cards article { display: flex; flex-direction: column; gap: 14px; padding: 22px; border-radius: var(--radius-xl); background: var(--color-surface); box-shadow: var(--shadow-sm); min-width: 0; }
+.cardHead { display: flex; align-items: center; gap: 14px; } .cards h3 { flex: 1; min-width: 0; font-size: 17px; line-height: 24px; font-weight: 500; }
+.cards dl { display: flex; flex-direction: column; gap: 8px; } .cards dl > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 12px; } .cards dt { color: var(--color-muted); } .cards dd { margin: 0; }
 
 @media (max-width: 599px) {
   .bar { gap: 12px; padding: 0 16px; }
   .wrap { padding: 0 16px; }
-  /* Narrow: each row of a table becomes a block, every value led by its column's name in muted. */
-  .legal thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .legal tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--color-line); }
-  .legal td { display: block; padding: 2px 0; border-bottom: 0; }
-  /* The first column names the row: no label, a little larger. The others are led by their column's name, kept
-     out of the accessible name (the roles on the table keep it a table for screen readers). */
-  .legal td:first-child { font-size: 15px; font-weight: 500; padding-bottom: 6px; }
-  .legal td:not(:first-child)::before { content: attr(data-label); content: attr(data-label) / ""; display: block; font-size: 12px; font-weight: 500; color: var(--color-muted); }
+  .cards { grid-template-columns: minmax(0, 1fr); } .cards article { padding: 18px; } .hero { padding: 24px 20px; }
   .home .docs { display: none; }
 }

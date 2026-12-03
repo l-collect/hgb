@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiFailure } from "../../api/client";
 import { Button, ErrorCard, Loading, Mark, ui, Tag } from "../../components/ui";
+import { Tile, type Hue, type IconName } from "../dev/kit";
 import { BackIcon, KeyIcon, UserIcon } from "./icons";
 import { ConfirmHost } from "../../components/Confirm";
 import { ToastHost } from "../../components/Toast";
@@ -41,10 +42,10 @@ export default function AdminApp() {
     case "loading": return <Loading />;
     case "failed": return <div style={{ padding: 16 }}><ErrorCard text={session.message} retry={() => { setSession({ kind: "loading" }); void check(); }} /></div>;
     // Signed in, the sign-in page comes back here (next).
-    case "signed-out": return <Gate title="护肝宝 · 管理" text="用控制台的账号登录"><Link className={buttonClass("primary")} to={`${paths.login}?next=${encodeURIComponent(path)}`}>去登录</Link></Gate>;
+    case "signed-out": return <Gate icon="user" hue={1} title="护肝宝 · 管理"><Link className={buttonClass("primary")} to={`${paths.login}?next=${encodeURIComponent(path)}`}>去登录</Link></Gate>;
     // The way out first, the main action last (on the right).
     case "denied": return (
-      <Gate title="没有权限" text="当前账号不是管理员">
+      <Gate icon="shield" hue={5} title="不是管理员">
         <Button onClick={() => { admin.logout().catch(() => {}).finally(() => { location.href = paths.login; }); }}>换个账号</Button>
         <Link className={buttonClass("primary")} to={paths.tasks}>回控制台</Link>
       </Gate>
@@ -53,13 +54,13 @@ export default function AdminApp() {
   }
 }
 
-const buttonClass = (variant: "primary" | "ghost") => `${ui.button} ${ui[variant]}`;
+const buttonClass = (variant: "primary" | "ghost") => `${ui.button} ${ui[variant]} ${ui.large}`;
 
-function Gate({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+function Gate({ title, icon, hue, children }: { title: string; icon: IconName; hue: Hue; children: ReactNode }) {
   return (
     <main className={s.gate}>
       <div className={s.gateCard}>
-        <Mark size={56} /><h1 className={s.gateTitle}>{title}</h1><span className={s.gateText}>{text}</span>
+        <Tile icon={icon} hue={hue} size={72} /><h1 className={s.gateTitle}>{title}</h1>
         <div className={s.gateActions}>{children}</div>
       </div>
     </main>
@@ -76,14 +77,14 @@ function Shell({ me }: { me: Admin }) {
   const section = path.startsWith("/admin/users") ? "users" : "codes";
   return (
     <div className={s.shell}>
-      <nav className={s.nav} aria-label="管理导航">
+      <nav className={s.nav} aria-label="管理导航" data-admin-nav>
         <span className={s.brand}><Mark size={32} /><b className={s.brandName}>护肝宝</b><Tag className={s.brandTag}>管理</Tag></span>
         {LINKS.map(([id, label, to, svg]) => (
           <Link key={id} to={to} className={s.link} aria-current={id === section ? "page" : undefined}>{svg}{label}</Link>
         ))}
         <span className={s.me}><span className={s.meName}>{who(me)}</span><Link to={paths.tasks} className={s.back} aria-label="回控制台"><BackIcon /><span className={s.backText}>控制台</span></Link></span>
       </nav>
-      <main className={s.main}>{section === "users" ? <UsersPage me={me.userId} /> : <CodesPage />}</main>
+      <main className={s.main} data-admin-main>{section === "users" ? <UsersPage me={me.userId} /> : <CodesPage />}</main>
       <ConfirmHost />
       <ToastHost />
     </div>

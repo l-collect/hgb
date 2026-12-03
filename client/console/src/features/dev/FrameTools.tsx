@@ -12,7 +12,7 @@ import w from "./Wb.module.css";
 import s from "./Workspace.module.css";
 
 type Tool = "region" | "template" | "color";
-const TOOLS: [Tool, string][] = [["region", "框区域"], ["template", "裁模板"], ["color", "取色"]];
+const TOOLS: [Tool, string][] = [["region", "框区域"], ["template", "裁图"], ["color", "取色"]];
 const overlaps = (a: number[], b: number[]) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 const pct = (r: number[], sm: { width: number; height: number }) => ({ left: `${r[0] / sm.width * 100}%`, top: `${r[1] / sm.height * 100}%`, width: `${r[2] / sm.width * 100}%`, height: `${r[3] / sm.height * 100}%` });
 /**
@@ -161,7 +161,7 @@ export function FrameTools({ picture, makeSample, target: into, assets, fresh = 
     : tool === "color" ? (picks.length ? `取色 · ${picks.length} 点 · 容差 ${tolerance}` : null)
     : !rect ? null
     : tool === "region" ? (inside.length ? `框区域 · 读到「${inside.join("」「")}」` : sample.recognized ? "框区域 · 框里没读到字" : "框区域 · 还没识别")
-    : made ? `模板 ${made.id} · ${made.width}×${made.height} · 已入草稿` : null;
+    : made ? `图 ${made.id} · ${made.width}×${made.height} · 已入草稿` : null;
 
   return (
     <div className={s.tools}>
@@ -186,11 +186,11 @@ export function FrameTools({ picture, makeSample, target: into, assets, fresh = 
       {sample && tool === "template" && rect && !made && (
         <div className={s.result}>
           <span className={w.muted}>[{rect.join(", ")}]</span>
-          <input aria-label="模板名" className={w.input} value={name} onChange={(e) => setName(e.target.value)} placeholder="模板名，如 mail-icon" />
+          <input aria-label="图的名字" className={w.input} value={name} onChange={(e) => setName(e.target.value)} placeholder="名字，如 mail-icon" />
           {(rect[2] > 64 || rect[3] > 64) && <input aria-label="超 64×64 的理由" className={w.input} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="超 64×64 的理由" />}
           {inside.length > 0 && <div className={s.checks}>确认是游戏里的字：{inside.map((t) => <label key={t}><input type="checkbox" checked={confirmed.includes(t)}
             onChange={(e) => setConfirmed(e.target.checked ? [...confirmed, t] : confirmed.filter((x) => x !== t))} />{t}</label>)}</div>}
-          <button type="button" className={`${w.btn} ${w.primary} ${w.sm}`} disabled={!name.trim() || busy === "cut"} onClick={() => void cut()}>{busy === "cut" ? "裁剪中…" : "存为模板"}</button>
+          <button type="button" className={`${w.btn} ${w.primary} ${w.sm}`} disabled={!name.trim() || busy === "cut"} onClick={() => void cut()}>{busy === "cut" ? "裁剪中…" : "存成图"}</button>
         </div>
       )}
       {sample && tool === "color" && <div className={s.line}><span className={w.muted}>容差</span><Stepper small label="容差" value={tolerance} min={0} max={255} onChange={(v) => setTolerance(v ?? 24)} /></div>}

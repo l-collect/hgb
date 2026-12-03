@@ -14,11 +14,14 @@ import { FrameTools } from "./FrameTools";
 import { FrameView, useFrames } from "./FrameReplay";
 import { uniqueId } from "./HomePage";
 import { arr, isObj, nodeDigest, objs, snippets, str, target, tasks, usedSnippets, type TaskDef } from "./model";
+import { Bars, Figure, Hero, Icon, IconButton, Sign, Tile, categoryHue, taskIcon, type IconName, type StateTone } from "./kit";
+import { elementPath } from "./element/path";
+import { verbLook } from "./verbs";
 import { NameButton } from "./NameButton";
 import { openDirect, type DirectScreen } from "./direct";
 import { completed, failedAt, failReason, insertAfter, missBoxes, ok, ownerOfStep, placeOf, running, snippetKey, testValues, type OwnerKey } from "./runs";
 import type { InsertTarget } from "./sentence";
-import { lineDiff, useDevice } from "./wb";
+import { keepPlace, lineDiff, useDevice } from "./wb";
 import { IssueText, Located, locate, placeOf as placeAt } from "./where";
 import pub from "./Publish.module.css";
 import type { ElementView, LineFailure, LineMark, ScriptNames, ScriptProblem } from "./ScriptEditor";
@@ -48,7 +51,7 @@ function useWide(min: number) {
   return wide;
 }
 
-const CATEGORY: Record<string, string> = { daily: "日常", weekly: "每周", event: "活动", account: "账号" };
+const CATEGORY: Record<string, string> = { daily: "日常", weekly: "每周", event: "活动", account: "账号", battle: "战斗", guild: "阴阳寮" };
 
 /** What a script may say, one line each (docs/design/task-script.md); the third, when given, is what a click inserts. */
 const HELP: [string, string, string?][] = [
@@ -136,6 +139,8 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
   const taskUsed = useMemo(() => task ? usedBy.byTask.get(task) ?? [] : [], [task, usedBy]);
   const uses = useCallback((id: string) => usedBy.counts.get(id) ?? 0, [usedBy]);
   const step = task && !snippetId ? task.steps.find((st) => st.id === stepId) ?? task.steps[0] : undefined;
+  const stepNow = step ? String(step.id) : undefined;
+  useEffect(() => { if (taskId && stepNow) keepPlace(game, taskId, stepNow); }, [game, taskId, stepNow]);
   const snippetOnly = !taskId ? snippetId ?? String(allSnippets[0]?.id ?? "") : undefined;
   const key: OwnerKey | null = snippetId ? snippetKey(snippetId) : step ? ownerOfStep(step) : snippetOnly ? snippetKey(snippetOnly) : null;
 
@@ -156,6 +161,8 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
   const [message, setMessage] = useState<[string, boolean] | null>(null);
   const say = (text: string | null) => setMessage(text ? [text, false] : null);
   const [tab, setTab] = useState<Tab>(taskId ? "run" : "problems");
+  // Medium and narrow show one part at a time (CSS decides by the frame's width): 脚本 | 试跑, narrow 步骤 too.
+  const [pane, setPane] = useState<"steps" | "script" | "run">("script");
   const [goTo, setGoTo] = useState<{ key: OwnerKey; line: number; at: number } | null>(null);
   const [cursor, setCursor] = useState<number | null>(null);
   // The phone's screen last looked at in 画面: the tools there keep that very picture as their sample.
@@ -203,6 +210,7 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
   /** Puts [insert] after line [after] of the open script, unsaved, and goes to it. */
   const insertAt = useCallback((insert: string, after: number) => {
     if (!key) return;
+    setPane("script");
     setEdit(key, insertAfter(textNow.current, after, insert));
     setGoTo({ key, line: after + 1, at: Date.now() });
     setMessage([`已插到 L${after + 1}`, true]);
@@ -213,6 +221,7 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
     const lines = textNow.current.split("\n");
     if (at < 1 || at > lines.length) return;
     lines[at - 1] = line;
+    setPane("script");
     setEdit(key, lines.join("\n"));
     setGoTo({ key, line: at, at: Date.now() });
     setMessage([`已替换 L${at} 的条件`, true]);
@@ -230,12 +239,12 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
     let drop = false;
     const values = q.get("values");
     if (values !== null) {
-      try { const v = JSON.parse(values); if (isObj(v)) { setCustom(v); setPreset(-1); setTab("run"); } else say("测试值读不懂"); }
+      try { const v = JSON.parse(values); if (isObj(v)) { setCustom(v); setPreset(-1); setTab("run"); setPane("run"); } else say("测试值读不懂"); }
       catch { say("测试值读不懂"); }
       q.delete("values"); drop = true;
     }
     // ?scope=task (发布's 整任务试跑) opens the trial on the whole task.
-    if (q.get("scope") === "task") { setScope("task"); setTab("run"); q.delete("scope"); drop = true; }
+    if (q.get("scope") === "task") { setScope("task"); setTab("run"); setPane("run"); q.delete("scope"); drop = true; }
     const insert = q.get("insert"); const line = q.get("line");
     if (insert !== null && key && isScript) {
       if (q.get("replace") === "1") replaceAt(Math.max(1, Number(line) || 1), insert); else insertAt(insert, Math.max(0, Number(line) || 0));
@@ -450,13 +459,20 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
       pages: graph, condPages: Array.from(new Set([...graph, ...uiLib.pages])), lib: uiLib,
     };
   }, [body, task, key, spotHost, uiLib]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** To the element editor and back to this line: [make] gives the line with the element's name in it. */
+  const frameElement = useCallback((line: number, lineText: string, name: string, isNew: boolean) => {
+    navigate(elementPath({ name, isNew, back: window.location.pathname + (wantCanvas ? "?view=canvas" : ""), line, lineText }));
+  }, [wantCanvas]);
+  const elementUses = useCallback((name: string) => {
+    const at = textNow.current.split("\n"); return at.filter((l) => l.replace(/#.*$/, "").split(/[\s@，,]+/).includes(name)).length;
+  }, []);
   const setting = useCallback((id: string): SettingView | null => {
     const f = task?.fields.find((x) => String(x.id) === id);
     return f && task ? settingView(f, task.steps, `${devPaths.config(task.id)}?field=${encodeURIComponent(id)}`) : null;
   }, [task]);
   const element = useCallback((name: string): ElementView | null => {
     const e = uiLib.elements.get(name); if (!e) return null;
-    return { src: e.template ? dev.templateImage(game, e.template) : null, meta: [elementNote(e), e.template ? sizes[e.template] : undefined, e.danger ? "不能随便点" : undefined].filter(Boolean).join(" · ") };
+    return { name, kind: e.kind, box: e, src: e.template ? dev.templateImage(game, e.template) : null, meta: [elementNote(e), e.template ? sizes[e.template] : undefined, e.danger ? "不能随便点" : undefined].filter(Boolean).join(" · ") };
   }, [uiLib, game, sizes]);
 
   // ---- trials: the task's newest one, followed while it goes on
@@ -601,6 +617,7 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
 
   const busy = starting || running(run);
   const openKey = (k: OwnerKey, line?: number) => {
+    setPane("script");
     if (line) setGoTo({ key: k, line, at: Date.now() });
     // 画板 stays 画板 while moving between steps and snippets.
     const q = wantCanvas ? "?view=canvas" : "";
@@ -627,7 +644,7 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
   const blockers = ownErrors.length + otherErrors.length;
   const toFirstError = () => {
     const mine = ownErrors.find((x) => x.line !== null);
-    if (mine && key) { setGoTo({ key, line: mine.line!, at: Date.now() }); return; }
+    if (mine && key) { setPane("script"); setGoTo({ key, line: mine.line!, at: Date.now() }); return; }
     const o = otherErrors[0]; const place = o ? placeAt(o.where, body) ?? locate(o.location, body) : null;
     if (place) navigate(place.to); else setTab("problems");
   };
@@ -644,15 +661,39 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
     undoneKeys.current.add(scoped(converted.key)); setConverted(null); setEdit(key, undefined);
   };
 
+  const stepBars: (StateTone | "done")[] = task ? task.steps.map((st) => {
+    const sid = String(st.id);
+    if (failIndex >= 0 && run!.traces[failIndex].step === sid) return "bad";
+    return run && run.traces.some((tr) => tr.step === sid) && !(running(run) && run.traces.at(-1)?.step === sid) ? "done" : dirtyKeys.includes(ownerOfStep(st)) ? "ink" : "none";
+  }) : [];
+  // The lines that do something: what 行 counts.
+  const doing = (t: string) => t.split("\n").filter((l) => l.trim() && !l.trim().startsWith("#")).length;
+  const saveButton = isScript && key && <button type="button" className={`${w.btn} ${dirty ? w.primary : w.raised}`} disabled={saving || !dirty || conflicted} onClick={() => void save(key)}>
+    {saving ? "保存中…" : <>{dirty ? "保存" : "已保存"}{dirty && <kbd className={s.kbd}>⌘S</kbd>}</>}</button>;
   return (
-    <div className={s.layout} data-view={showCanvas ? "canvas" : undefined}>
+    <div className={s.page}>
+    <Hero className={s.head} aria-label={task ? task.name : "片段"}>
+      <Link to={devPaths.home} aria-label="回任务脚本" className={s.backLink}><Icon name="back" /></Link>
+      {task ? <Tile icon={taskIcon(task.id, str(task.raw.category))} hue={categoryHue(str(task.raw.category))} size={44} on /> : <Tile icon="piece" hue={3} size={44} on />}
+      <span className={s.headText}><b title={task?.name}>{task ? task.name : "片段"}</b><span>{stepNo ? `${stepNo} · ` : ""}{label || category}</span></span>
+      <span className={s.headFigures}>
+        {task && <Figure value={stepBars.filter((x) => x === "done").length} unit={`/ ${task.steps.length} 步`} label="试跑完成" />}
+        {isScript && <Figure value={doing(text)} unit="行" label={dirty ? conflicted || refused ? "选用哪边" : "没保存" : "这一步"} />}
+      </span>
+      <span className={s.headActions}>
+        {task && <Link to={devPaths.config(task.id)} className={`${w.btn} ${w.raised}`}><Icon name="sliders" size={18} />配置项 {task.fields.length}</Link>}
+        {saveButton}
+      </span>
+      {task && task.steps.length > 0 && <span className={s.headBars}><Bars items={stepBars} /></span>}
+    </Hero>
+    <div className={s.paneTabs}><SegmentTabs label="看哪部分" items={[["steps", task ? "步骤" : "片段"], ["script", "脚本"], ["run", task ? "试跑" : "问题"]]} value={pane} onChange={setPane} /></div>
+    {/* Over all the parts: which of them is shown, this is seen. */}
+    {message && !((refused || conflicted) && (message[0] === PATCH_CONFLICT || message[0] === EDIT_CONFLICT)) &&
+      <div role="status" className={message[1] ? `${w.muted} ${w.okText}` : w.message}>{message[0]}</div>}
+    <div className={s.layout} data-view={showCanvas ? "canvas" : undefined} data-pane={pane}>
       <nav aria-label="步骤和片段" className={s.tree}>
         {task ? <>
-          <div className={s.taskHead}>
-            <b className={s.taskName} title={task.name}>{task.name}</b>
-            <span className={w.muted}>{category} · <Link to={devPaths.config(task.id)}>配置 {task.fields.length} ›</Link></span>
-          </div>
-          <Steps query={wantCanvas ? "?view=canvas" : ""} task={task} current={step && !snippetId ? String(step.id) : null} run={run} failIndex={failIndex} dirty={dirtyKeys} lines={lines}
+          <Steps query={wantCanvas ? "?view=canvas" : ""} task={task} current={step && !snippetId ? String(step.id) : null} run={run} failIndex={failIndex} dirty={dirtyKeys} lines={lines} onPick={() => setPane("script")}
             onAdd={async (name, wanted) => {
               const sid = uniqueId(wanted || name, task.steps.map((x) => String(x.id)), "step");
               const problem = await apply([{ op: "insert", path: `tasks:${task.id}`, field: "steps", after: task.steps.length ? String(task.steps.at(-1)!.id) : null, value: { id: sid, name, script: "" } }]);
@@ -664,8 +705,6 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
       </nav>
 
       <section aria-label="脚本" className={s.editor}>
-        {message && !((refused || conflicted) && (message[0] === PATCH_CONFLICT || message[0] === EDIT_CONFLICT)) &&
-          <div role="status" className={message[1] ? `${w.muted} ${w.okText}` : w.message}>{message[0]}</div>}
         {/* A refused save's two sides: here, at the top of the editor, the one place it is said. */}
         {refused && <PatchConflicts conflicts={refused} body={body} onChoose={async (mine) => { const problem = await resolveRefused(mine); if (!problem) say(null); return problem; }} />}
         {key && owner ? <>
@@ -679,26 +718,23 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
             {isScript && <span className={w.muted}>{queuedUntil && checking ? <QueueLine until={queuedUntil} now={clock} onRetry={() => retryNow.current?.()}
                 last={shownIssues} local={fromSpot} />
               : !shownIssues.length ? (checking ? "检查中…" : "没问题") : <>
-              <button type="button" className={s.linkish} onClick={() => setTab("problems")}>
+              <button type="button" className={s.linkish} onClick={() => { setTab("problems"); setPane("run"); }}>
                 {fromSpot || !checking ? "" : "上次 "}<Tally xs={shownIssues} /></button>
               {checking && <span title="新的检查还没回来">（检查中）</span>}</>}</span>}
-            {dirty && <span className={s.unsaved}>{conflicted || refused ? "选用哪边" : "未保存"}</span>}
-            {isScript && <button type="button" className={`${w.btn} ${w.sm} ${dirty ? w.primary : ""}`} disabled={saving || !dirty || conflicted} onClick={() => void save(key)}>
-              {saving ? "保存中…" : <>保存 <kbd className={s.kbd}>⌘S</kbd></>}</button>}
           </div>
           {conflicted && isScript && !refused && <Conflict theirs={saved ?? ""} mine={text} busy={saving}
             onMine={async () => { if (await save(key, true)) say(null); }}
             onTheirs={() => { setEdit(key, undefined); setMessage(["已换成别处的版本", true]); }} />}
           {converted && converted.key === key && <div role="status" className={s.converted}>已把积木改写成脚本
             <button type="button" className={`${w.btn} ${w.sm}`} onClick={() => void undoConvert()}>撤销</button>
-            <button type="button" className={`${s.linkish} ${w.muted}`} aria-label="关掉提示" onClick={() => setConverted(null)}>✕</button></div>}
+            <IconButton icon="x" size={16} label="关掉提示" onClick={() => setConverted(null)} /></div>}
           {wantCanvas && !wide && isScript && !narrowSeen && <div role="status" className={s.narrow}><b>画板需要更宽的窗口</b><span className={w.muted}>已切到脚本，窗口拉宽到 {CANVAS_MIN} 以上会回到画板</span>
             <button type="button" className={`${w.btn} ${w.sm}`} onClick={() => setNarrowSeen(true)}>知道了</button></div>}
           {isScript ? <>
             <div ref={setEditorRoot} className={`${w.card} ${s.script}`} style={showCanvas ? { display: "none" } : undefined}>
               <Suspense fallback={<div className={w.empty}>正在打开编辑器…</div>}>
                 <ScriptEditor key={key} value={text} onChange={(v) => setEdit(key, v === saved ? undefined : v)} onSave={() => { if (!conflicted) void save(key); }} onCursor={setCursor}
-                  problems={problems} names={names} goTo={!showCanvas && goTo && goTo.key === key ? goTo : null} onJumped={() => setGoTo(null)} marks={marks} failure={failed} fail={failHost} element={element} setting={setting} />
+                  problems={problems} names={names} goTo={!showCanvas && goTo && goTo.key === key ? goTo : null} onJumped={() => setGoTo(null)} marks={marks} failure={failed} fail={failHost} element={element} setting={setting} uses={elementUses} onFrame={frameElement} />
               </Suspense>
             </div>
             {showCanvas && <Suspense fallback={<div className={`${w.card} ${w.empty}`}>正在打开画板…</div>}>
@@ -730,11 +766,12 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
               why={why} scope={scope} setScope={setScope} presets={presets} custom={custom} preset={preset} setPreset={setPreset}
               preparing={preparing} error={runError} issues={runIssues} fromPhone={fromPhone} body={body} onRefresh={(x) => { if (shown.current === x.id) setRun(x); }}
               onStart={() => void start()} onOpen={openKey} onMessage={(t) => setRunError(t)} target={insertTarget} backHere={backHere}
-              blockers={blockers} onFix={toFirstError} />
+              blockers={blockers} onFix={toFirstError} quiet={dirty}
+              isElement={(n) => uiLib.elements.has(n)} onElement={(n) => navigate(elementPath({ name: n, back: path }))} />
           )}
           {tab === "problems" && queuedUntil && checking && <span className={w.muted}><QueueLine until={queuedUntil} now={clock} onRetry={() => retryNow.current?.()} last={null} local={false} /></span>}
           {tab === "problems" && <ProblemList head={fromSpot ? `本地刚查到 · ${spot.length}` : checking && served ? "本脚本 · 上次检查" : "本脚本"} checking={checking}
-            items={shownIssues} fresh={fromSpot} stale={staleIssues} onGo={(line) => key && setGoTo({ key, line, at: Date.now() })} />}
+            items={shownIssues} fresh={fromSpot} stale={staleIssues} onGo={(line) => { if (key) { setPane("script"); setGoTo({ key, line, at: Date.now() }); } }} />}
           {tab === "problems" && served !== null && (task || otherShown.length > 0) && <>
             <div className={s.group}>{key?.startsWith("snippet:") ? "调用它的地方" : "用到的片段"}{checking ? " · 上次检查" : ""}</div>
             {otherShown.length === 0 ? <span className={w.muted}>没问题</span>
@@ -756,6 +793,7 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
         </div>
         </>}
       </aside>
+    </div>
     </div>
   );
 }
@@ -792,8 +830,11 @@ function ProblemList({ head, checking, items, fresh, stale, onGo }: { head: stri
   </>;
 }
 
+/** A step's picture, by what its name says. */
+const stepIcon = (name: string, whole: boolean): IconName => whole ? "piece" : /御魂|预设|阵容/.test(name) ? "gem" : /启动|登录|进/.test(name) ? "power" : /退|返回|回/.test(name) ? "house" : /战|挑战|突破|鬼王|秘闻|首领/.test(name) ? "swap" : /领|奖|收|礼/.test(name) ? "bag" : /委派|寮|队/.test(name) ? "team" : /答题/.test(name) ? "text" : "list";
+
 /** The task's steps, each with how the trial shown went on it (• = not saved), and a way to add one. */
-function Steps({ task, current, run, failIndex, dirty, lines, onAdd, query }: { query: string; task: TaskDef; current: string | null; run: DevRun | null; failIndex: number;
+function Steps({ task, current, run, failIndex, dirty, lines, onAdd, onPick, query }: { query: string; onPick: () => void; task: TaskDef; current: string | null; run: DevRun | null; failIndex: number;
   dirty: string[]; lines: (k: OwnerKey) => number; onAdd: (name: string, id: string) => unknown }) {
   const tone = (sid: string) => {
     if (!run) return undefined;
@@ -801,19 +842,19 @@ function Steps({ task, current, run, failIndex, dirty, lines, onAdd, query }: { 
     return run.traces.some((tr) => tr.step === sid) ? "ok" : undefined;
   };
   return <>
-    <div className={s.group}>步骤</div>
     {task.steps.map((st, i) => {
       const sid = String(st.id); const k = ownerOfStep(st);
       const what = str(st.use) ? `片段 ${str(st.use)}` : typeof st.script === "string" ? `${lines(k)} 行` : "积木";
       return (
-        <Link key={sid} to={devPaths.step(task.id, sid) + query} className={s.item} aria-current={current === sid ? "page" : undefined} title={what}>
-          <span aria-hidden="true" className={s.dot} data-tone={tone(sid)} />
-          <span className={s.itemName}>{i + 1} {str(st.name) ?? sid}</span>
-          {dirty.includes(k) && <span className={s.unsavedDot} aria-label="没保存">•</span>}
+        <Link key={sid} to={devPaths.step(task.id, sid) + query} className={s.item} aria-current={current === sid ? "page" : undefined} onClick={onPick}>
+          <Tile icon={stepIcon(str(st.name) ?? "", typeof st.use === "string")} hue={typeof st.use === "string" ? 3 : categoryHue(str(task.raw.category))} size={36} />
+          <span className={s.itemText}><span className={s.itemName}>{i + 1} · {str(st.name) ?? sid}</span><span className={w.muted}>{what}</span></span>
+          {dirty.includes(k) && <span className={s.unsavedDot} role="img" aria-label="没保存" />}
+          {tone(sid) && <span aria-hidden="true" className={s.dot} data-tone={tone(sid)} />}
         </Link>
       );
     })}
-    <NameButton label="＋ 步骤" placeholder="步骤名" askId className={s.more} onName={onAdd} />
+    <NameButton label={<><Icon name="plus" size={18} />步骤</>} placeholder="步骤名" askId className={s.more} onName={onAdd} />
   </>;
 }
 
@@ -825,7 +866,7 @@ function SnippetList({ ids, title, current, dirty, uses, onOpen }: { ids: string
     {ids.map((id) => (
       <button key={id} type="button" className={s.item} aria-current={current === snippetKey(id) ? "page" : undefined} onClick={() => onOpen(snippetKey(id))}>
         <span className={`${s.itemName} ${s.mono}`}>{id}</span>
-        {dirty.includes(snippetKey(id)) && <span className={s.unsavedDot} aria-label="没保存">•</span>}
+        {dirty.includes(snippetKey(id)) && <span className={s.unsavedDot} role="img" aria-label="没保存" />}
         <span className={w.muted}>{uses(id)}</span>
       </button>
     ))}
@@ -896,6 +937,9 @@ function RunPanel(p: { task: TaskDef; step: Obj | undefined; snippetOpen: boolea
   preparing: boolean; error: string | null; issues: CheckIssue[]; fromPhone: boolean; body: Obj; onRefresh: (run: DevRun) => void;
   onStart: () => void; onOpen: (k: OwnerKey, line?: number) => void; onMessage: (text: string | null) => void;
   target: InsertTarget | null; backHere: string;
+  isElement: (name: string) => boolean; onElement: (name: string) => void;
+  /** The page's main button is another (保存). */
+  quiet: boolean;
   /** Errors already known in the scripts: the button goes to the first ([onFix]) before it runs. */
   blockers: number; onFix: () => void }) {
   const { task, step, run, busy, failIndex, places } = p;
@@ -947,8 +991,8 @@ function RunPanel(p: { task: TaskDef; step: Obj | undefined; snippetOpen: boolea
     : busy && (!run || (run.state === "SENT" && phase === "preparing")) ? ["准备中", "info"]
     : busy && run?.state === "SENT" ? ["已发到手机", "info"]
     : busy ? [`运行中${now ? ` · ${where(now)}` : ""}`, "info"]
-    : !run ? ["还没试跑", ""] : completed(run) ? ["通过", "ok"] : halted ? ["已停止", ""]
-    : failRow ? [`停在 ${stopPlace(failRow)}`, "bad"] : ["没通过", "bad"];
+    : !run ? ["还没试跑", ""] : completed(run) ? ["完成", "ok"] : halted ? ["已停止", ""]
+    : failRow ? [`停在 ${stopPlace(failRow)}`, "bad"] : ["失败", "bad"];
   const secs = run ? Math.max(0, Math.round(((busy ? tick : run.updatedAt) - run.createdAt) / 1000)) : 0;
   const onPhone = busy && !!run && (run.state === "RUNNING" || (run.state === "SENT" && phase !== "queued" && phase !== "preparing"));
   const quiet = run ? Math.max(0, Math.round((tick - run.updatedAt) / 1000)) : 0;
@@ -997,70 +1041,86 @@ function RunPanel(p: { task: TaskDef; step: Obj | undefined; snippetOpen: boolea
     </div>
   ) : null;
   const frame = view !== null ? frames[view] : undefined;
+  // 行: the lines of what runs that did something, of all there are in it.
+  const scripts = [...new Set((scope === "step" && step ? [ownerOfStep(step)] : task.steps.map(ownerOfStep)))];
+  const total = scripts.reduce((n, k) => n + (p.savedOf(k) ?? "").split("\n").filter((l) => l.trim() && !l.trim().startsWith("#")).length, 0);
+  const passed = new Set(rows.filter((r) => !r.bad && !r.skip && r.key && scripts.includes(r.key)).map((r) => `${r.key}#${r.line}`)).size;
+  const done = run && completed(run) ? total : Math.min(passed, total);
+  const longest = Math.max(1, ...rows.map((r) => r.ms));
+  // The element the stopped line names: 改元素 goes there.
+  const failText = failRow?.key ? (p.savedOf(failRow.key) ?? "").split("\n")[failRow.line - 1] ?? "" : "";
+  const failElement = failText.replace(/#.*$/, "").split(/[\s@]+/).find((x) => p.isElement(x));
+  const status = <span role="status" className={s.stage} data-tone={tone || undefined}>
+    <span className={s.stageDot} data-tone={busy ? "live" : tone || undefined} />
+    {failRow?.key && !busy ? <button type="button" className={s.linkish} onClick={() => p.onOpen(failRow.key!, failRow.line)}>{pill}</button> : pill}</span>;
   return <>
-    {canStep && <SegmentTabs label="范围" items={[["step", "本步"], ["task", "整个任务"]]} value={scope} onChange={p.setScope} />}
-    {task.fields.length > 0 && <div className={s.line}>
-      <Chips label="测试值" items={chips} value={p.preset} onChange={p.setPreset} disabled={busy} />
-      {(hidden > 0 || allValues) && <button type="button" className={s.plus} onClick={() => setAllValues(!allValues)}>{allValues ? "收起" : `＋${hidden}`}</button>}
-      <Link className={s.plus} to={devPaths.config(task.id)} title="在配置项页调一组值带回来">＋</Link>
-    </div>}
-    <div className={s.line}>
-      {p.blockers > 0 && !busy && p.device && !p.offline
-        ? <><button type="button" className={`${w.btn} ${w.primary} ${s.grow}`} onClick={p.onFix}>先修 {p.blockers} 处问题</button>
-            <button type="button" className={`${s.linkish} ${w.muted} ${s.small}`} onClick={p.onStart}>仍要试跑</button></>
-        : <button type="button" className={`${w.btn} ${w.primary} ${s.grow}`} disabled={busy || !p.device || p.offline}
-        onClick={p.onStart}>{busy ? "试跑中…" : !p.device ? "顶栏选手机" : p.offline ? "手机离线" : scope === "step" ? "▶ 试跑本步" : "▶ 试跑整个任务"}</button>}
-      {busy && run && <button type="button" className={w.btn} disabled={run.stopping}
-        onClick={async () => { try { await dev.stopRun(run.id); } catch (error) { p.onMessage(failure(error)); } }}>{run.stopping ? "正在停…" : "停止"}</button>}
-    </div>
-    {scope === "step" && step && task.steps.indexOf(step) > 0 && !busy && <span className={w.muted}>本步会先跑第 1 步</span>}
-    {p.error && !p.issues.length && <div role="alert" className={w.message}><Located text={p.error} body={p.body} /></div>}
-    {p.issues.length > 0 && (() => {
-      // Held back by the check: said once, with where.
-      const first = p.issues[0]; const place = placeAt(first.where, p.body) ?? locate(first.location, p.body);
-      return <div role="alert" className={s.blocked}><b>检查没过</b>
-        {place ? <Link to={place.to} title={first.reason}>{place.label} ›</Link> : <span>{first.reason}</span>}
-        {place && <span className={w.muted}>{first.reason}</span>}
-        {p.issues.length > 1 && <span className={w.muted}>还有 {p.issues.length - 1} 处</span>}</div>;
-    })()}
-    {(run || p.preparing || busy) && !p.issues.length && <div className={s.line}>
-      {run && (run.source === "phone" || (p.fromPhone && run.source !== "web")) ? <Pill tone="soft">{busy ? "来自手机 · 进行中" : "来自手机"}</Pill>
-        : run && p.fromPhone ? <Pill tone="soft">来自别的窗口</Pill> : null}
-      {failRow?.key && !busy ? <button type="button" className={s.linkish} onClick={() => p.onOpen(failRow.key!, failRow.line)}><Pill tone={tone || undefined}>{pill}</Pill></button>
-        : <Pill tone={tone || undefined}>{pill}</Pill>}
-      {run && <span className={w.muted}>{secs} 秒{run.frameCount ? ` · ${run.frameCount} 帧` : ""}</span>}
-      {onPhone && (quiet > 60 ? <span className={`${s.late} ${s.small}`}>手机 {quiet} 秒没回报</span>
-        : <span className={`${w.muted} ${s.small}`}>最后回报 {quiet} 秒前</span>)}
-      <span className={s.grow} />
-      {frames.length > 0 && <>
-        <button type="button" className={`${w.btn} ${w.sm}`} aria-label="上一帧" disabled={view === 0} onClick={() => setView(view === null ? frames.length - 1 : Math.max(0, view - 1))}>◀</button>
-        <button type="button" className={`${w.btn} ${w.sm}`} aria-label="下一帧" disabled={view === null} onClick={() => setView(view === null || view >= frames.length - 1 ? null : view + 1)}>▶</button>
-      </>}
-    </div>}
-    {stopped && p.why && <div className={s.why}>{p.why}</div>}
-    {stopped && !p.why && !halted && !p.issues.length && run?.detail && <div className={s.why}><Located text={run.detail} body={p.body} /></div>}
+    {(run || p.preparing || busy) && !p.issues.length && !frame && !(stopped && stopPicture) && <div className={s.stageEmpty}>{status}</div>}
     {frame ? <>
       <FrameView frame={frame} />
       <span className={w.muted}>帧 {view! + 1}/{frames.length}{frame.lookMs > 0 ? ` · ${frame.lookMs}ms` : ""}{frame.matched.length ? ` · 命中 ${frame.matched.join("、")}` : ""}</span>
     </> : stopped && (stopPicture
-      ? <FrameTools key={run!.id} picture={stopPicture} target={p.target} assets={p.backHere} makeSample={() => dev.keepRunScreen(run!.id)} />
+      ? <FrameTools key={run!.id} picture={<div className={s.stageWrap}>{stopPicture}{status}</div>} target={p.target} assets={p.backHere} makeSample={() => dev.keepRunScreen(run!.id)} />
       : !halted && !unsent && (late
         ? <div className={s.line}><span className={w.muted}>{asked ?? "停下画面没传上来"}</span>
             <button type="button" className={`${w.btn} ${w.sm}`} disabled={asking} onClick={() => void askAgain()}>{asking ? "请求中…" : "重传画面"}</button></div>
         : <span className={w.muted}>停下画面：等手机传上来…</span>))}
+    {run && !p.issues.length && <div className={s.progress}>
+      <div className={s.progressTop}><Figure value={done} unit={`/ ${total} 行`} /><Figure value={secs} unit="秒" />
+        <span className={s.progressNote}>{run.source === "phone" || (p.fromPhone && run.source !== "web") ? <span>来自手机</span> : p.fromPhone ? <span>来自别的窗口</span> : null}
+          {onPhone && (quiet > 60 ? <span className={s.late}>手机 {quiet} 秒没回报</span> : <span>{quiet} 秒前回报</span>)}</span></div>
+      <span className={s.progressBar} data-tone={tone || undefined}><span style={{ width: `${total ? done / total * 100 : 0}%` }} /></span>
+    </div>}
+    {frames.length > 0 && !busy && <div role="group" aria-label="停下前的画面" className={s.film}>
+      {frames.slice(-5).map((f, i, all) => { const at = frames.length - all.length + i;
+        return <button key={at} type="button" aria-label={`第 ${at + 1} 帧`} aria-pressed={view === at} className={s.filmShot} onClick={() => setView(view === at ? null : at)}>
+          {f.thumb ? <img src={`data:image/jpeg;base64,${f.thumb}`} alt="" /> : <span />}</button>; })}
+      {frames.length > 5 && <><IconButton icon="back" size={18} label="上一帧" disabled={view === 0} onClick={() => setView(view === null ? frames.length - 1 : Math.max(0, view - 1))} />
+        <IconButton icon="next" size={18} label="下一帧" disabled={view === null} onClick={() => setView(view === null || view >= frames.length - 1 ? null : view + 1)} /></>}
+    </div>}
+    {stopped && p.why && <div role="alert" className={s.why}><Sign tone="bad" /><span>{p.why}</span></div>}
+    {stopped && !p.why && !halted && !p.issues.length && run?.detail && <div role="alert" className={s.why}><Sign tone="bad" /><span><Located text={run.detail} body={p.body} /></span></div>}
+    {stopped && failElement && failRow && <button type="button" className={w.btn} onClick={() => p.onElement(failElement)}><Icon name="frame" size={18} />改元素 {failElement}</button>}
+    {canStep && <SegmentTabs label="范围" items={[["step", "本步"], ["task", "整个任务"]]} value={scope} onChange={p.setScope} />}
+    {task.fields.length > 0 && <div className={s.line}>
+      <Chips label="测试值" items={chips} value={p.preset} onChange={p.setPreset} disabled={busy} />
+      {(hidden > 0 || allValues) && <button type="button" className={s.plus} onClick={() => setAllValues(!allValues)}>{allValues ? "收起" : `＋${hidden}`}</button>}
+      <Link className={s.plus} to={devPaths.config(task.id)} aria-label="在配置项页调一组值带回来" title="在配置项页调一组值带回来"><Icon name="plus" size={16} /></Link>
+    </div>}
+    <div className={`${s.line} ${s.runRow}`}>
+      {p.blockers > 0 && !busy && p.device && !p.offline
+        ? <><button type="button" className={`${w.btn} ${p.quiet ? "" : w.primary} ${s.grow} ${s.big}`} onClick={p.onFix}>先修 {p.blockers} 处问题</button>
+            <button type="button" className={w.linkBtn} onClick={p.onStart}>仍要试跑</button></>
+        : <button type="button" className={`${w.btn} ${p.quiet ? "" : w.primary} ${s.grow} ${s.big}`} disabled={busy || !p.device || p.offline}
+        onClick={p.onStart}>{!busy && p.device && !p.offline && <Icon name="play" size={18} />}{busy ? "试跑中…" : !p.device ? "顶栏选手机" : p.offline ? "手机离线" : scope === "step" ? "试跑本步" : "试跑整个任务"}</button>}
+      {busy && run && <button type="button" className={`${w.btn} ${s.big}`} disabled={run.stopping}
+        onClick={async () => { try { await dev.stopRun(run.id); } catch (error) { p.onMessage(failure(error)); } }}>{run.stopping ? "正在停…" : "停止"}</button>}
+    </div>
+    {scope === "step" && step && task.steps.indexOf(step) > 0 && !busy && <span className={w.muted}>本步会先跑第 1 步</span>}
+    {run && completed(run) && !busy && scope === "task" && <Link to={devPaths.publish} className={`${w.btn} ${s.big}`}>去发布</Link>}
+    {p.error && !p.issues.length && <div role="alert" className={w.message}><Located text={p.error} body={p.body} /></div>}
+    {p.issues.length > 0 && (() => {
+      // Held back by the check: said once, with where.
+      const first = p.issues[0]; const place = placeAt(first.where, p.body) ?? locate(first.location, p.body);
+      return <div role="alert" className={s.why}><Sign tone="bad" /><span><b>检查没过</b> {place ? <Link to={place.to} title={first.reason}>{place.label}</Link> : first.reason}
+        {place && <span className={w.muted}> {first.reason}</span>}
+        {p.issues.length > 1 && <span className={w.muted}> 还有 {p.issues.length - 1} 处</span>}</span></div>;
+    })()}
     {rows.length > 0 && (
-      <div className={`${w.card} ${s.rows}`}>
+      <div className={s.rows}>
         {rows.map((r) => {
           const tr = run!.traces[r.at];
           const score = scoreOf(tr);
+          const text = lineText(r.key, r.line, tr.capability.replace(/^\w+\./, ""));
+          const [icon, hue] = verbLook(text);
           return <div key={r.at}>
-            <div className={s.row} data-tone={r.bad ? "bad" : undefined}>
+            <div className={s.row} data-tone={r.bad ? "bad" : r.skip ? "skip" : undefined}>
               <button type="button" className={s.rowMain} onClick={() => r.key && p.onOpen(r.key, r.line)}>
-                <span className={s.ln}>{where(r)}</span>
-                <span className={s.rowText}>{lineText(r.key, r.line, tr.capability.replace(/^\w+\./, ""))}{score ? ` · ${score}` : ""}</span>
-                <span className={w.muted}>{r.ms >= 100 ? `${(r.ms / 1000).toFixed(1)}s` : ""}</span>
+                {r.bad ? <Sign tone="bad" /> : <Tile icon={icon} hue={hue} size={28} />}
+                <span className={s.rowBody}><span className={s.rowTop}><span className={s.ln}>{where(r)}</span><span className={s.rowText}>{text}{score ? ` · ${score}` : ""}</span>
+                  <span className={w.muted}>{r.ms >= 100 ? `${(r.ms / 1000).toFixed(1)}s` : ""}</span></span>
+                  <span className={s.rowBar}><span style={{ width: `${Math.max(2, r.ms / longest * 100)}%` }} /></span></span>
               </button>
-              {isObj(tr.trace?.lastPoll) && <button type="button" className={s.expand} aria-label="看这一轮耗时" aria-expanded={open === r.at} onClick={() => setOpen(open === r.at ? null : r.at)}>›</button>}
+              {isObj(tr.trace?.lastPoll) && <IconButton icon="next" size={16} label="看这一轮耗时" className={s.expand} aria-expanded={open === r.at} onClick={() => setOpen(open === r.at ? null : r.at)} />}
             </div>
             {open === r.at && <div className={s.poll}>{poll(tr)}</div>}
           </div>;

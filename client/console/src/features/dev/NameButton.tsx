@@ -34,14 +34,14 @@ export function NameButton({ label, placeholder, className, style, askId, idOpti
     if (e.key === "Escape") { e.stopPropagation(); close(); }
   };
   if (!open) return <button type="button" className={className ?? w.btn} style={style} onClick={() => setOpen(true)}>{label}</button>;
-  const field: CSSProperties = { minHeight: 34, padding: "0 10px", borderRadius: 8, border: "1px solid var(--color-line)", background: "var(--color-control)", color: "inherit", font: "inherit", minWidth: 140 };
+  const field: CSSProperties = { minWidth: 140 };
   return (
     <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-      <input autoFocus aria-label={placeholder} placeholder={placeholder} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={keys} style={field} />
+      <input autoFocus aria-label={placeholder} placeholder={placeholder} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={keys} className={w.input} style={field} />
       {askId && <input aria-label="编号（英文字母、数字、-）" placeholder={idOf(name) || (idOptional ? "编号（空则自动）" : "编号，如 collect-realm")} value={id} onChange={(e) => setId(e.target.value)} onKeyDown={keys}
-        title="编号用英文：写进任务包、配置里，以后不好改" style={{ ...field, minWidth: 160 }} />}
-      <button type="button" className={`${w.btn} ${w.primary}`} style={{ minHeight: 34 }} disabled={!ready} onClick={() => void submit()}>确定</button>
-      <button type="button" className={w.btn} style={{ minHeight: 34 }} onClick={close}>取消</button>
+        title="编号用英文：写进任务包、配置里，以后不好改" className={w.input} style={{ ...field, minWidth: 160 }} />}
+      <button type="button" className={`${w.btn} ${w.primary}`} disabled={!ready} onClick={() => void submit()}>确定</button>
+      <button type="button" className={w.btn} onClick={close}>取消</button>
     </span>
   );
 }

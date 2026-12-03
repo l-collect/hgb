@@ -1,3 +1,4 @@
+import { ask } from "../../components/Confirm";
 import { useState } from "react";
 import { Stepper } from "../../components/ui";
 import type { Json, Obj } from "./api";
@@ -93,10 +94,10 @@ export function InterruptionForm({ page, lib, known, taken = [], onSave, onDelet
       <div className={g.f}>
         <div className={g.headRow}>
           <label htmlFor="pu" className={g.grow}>{multi ? "处理方式（首项默认）" : "片段"}</label>
-          {!multi ? <button type="button" className={w.btn} style={{ minHeight: 28 }} onClick={() => setChoices([
+          {!multi ? <button type="button" className={w.btn} onClick={() => setChoices([
             { id: "reject", name: "拒绝", use }, { id: "accept", name: "接受", use },
           ])}>多选项</button>
-            : <button type="button" className={w.btn} style={{ minHeight: 28 }} onClick={() => { if (choices[0]?.use) setUse(choices[0].use); setChoices([]); }}>固定片段</button>}
+            : <button type="button" className={w.btn} onClick={() => { if (choices[0]?.use) setUse(choices[0].use); setChoices([]); }}>固定片段</button>}
         </div>
         {!multi ? (
           <select id="pu" value={use} onChange={(e) => setUse(e.target.value)}>
@@ -119,7 +120,7 @@ export function InterruptionForm({ page, lib, known, taken = [], onSave, onDelet
                 {choices.length > 2 && <button type="button" className={w.btn} onClick={() => setChoices(choices.filter((_, k) => k !== idx))}>删</button>}
               </div>
             ))}
-            <button type="button" className={w.btn} style={{ alignSelf: "flex-start", minHeight: 28 }}
+            <button type="button" className={w.btn} style={{ alignSelf: "flex-start" }}
               onClick={() => setChoices([...choices, { id: "", name: "", use: str(lib[0]?.id) ?? "" }])}>＋ 方式</button>
           </div>
         )}
@@ -127,7 +128,7 @@ export function InterruptionForm({ page, lib, known, taken = [], onSave, onDelet
       <div className={g.pair}>
         <button type="button" className={`${w.btn} ${w.primary}`} disabled={!ready} onClick={submit}>保存</button>
         <button type="button" className={w.btn} onClick={onCancel}>取消</button>
-        {onDelete && <button type="button" className={w.btn} style={{ color: "var(--color-danger)" }} onClick={() => { if (confirm("删掉这个干扰页？")) onDelete(); }}>删除</button>}
+        {onDelete && <button type="button" className={`${w.btn} ${w.dangerText}`} onClick={() => { void ask({ title: "删掉这个干扰页？", ok: "删除", danger: true }).then((yes) => { if (yes) onDelete(); }); }}>删除</button>}
       </div>
     </div>
   );

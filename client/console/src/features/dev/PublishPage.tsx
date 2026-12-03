@@ -3,6 +3,7 @@ import { Link } from "../../router";
 import { useConsole } from "../../state/context";
 import { dev, draftBase, queued, type CheckIssue, type CheckResult, type Obj, type PublishResult, type SyncResult } from "./api";
 import { failure, scriptPath, useDev } from "./context";
+import { categoryHue, Dot, Figure, Hero, Icon, Sign, taskIcon, Tile, type Hue, type IconName } from "./kit";
 import { Located, locate, placeOf } from "./where";
 import { bothChanged, RepoAhead, SyncReport, SyncTools } from "./SyncTools";
 import { standing } from "./HomePage";
@@ -17,7 +18,7 @@ const PREVIEW_GAP = 3000;
 interface Check { ok: boolean | null; title: string; link?: [string, string] }
 interface Change { key: string; name: string; summary: string; diffs: { label: string; lines: DiffLine[] }[] }
 
-/** 发布 (v7 V7WbPublish): checks and what changed on the left; version, notes and the automatic preview on the right. */
+/** 发布: the version, how much changed and how many checks passed on the gradient card; what changed and the notes; the checks with the way to each. */
 export function PublishPage() {
   const { draft, game, me, trials, digests, edits, reload, saveScript, conflicts, setCheckFailed } = useDev();
   const { data } = useConsole();
@@ -111,7 +112,7 @@ export function PublishPage() {
     { ok: unsaved === 0, title: unsaved ? `全部保存 · ${unsaved} 处没保存` : "全部保存" },
     check ? { ok: check.ok, title: check.ok ? "结构与类型" : `结构与类型 · ${check.issues.length} 个问题` }
       : { ok: checkText && !checkText.endsWith(RETRYING) ? false : null, title: checkText ? `结构与类型 · ${checkText}` : "结构与类型 · 检查中…" },
-    untried.length ? { ok: false, title: `改过的任务都试跑通过 · ${untried.length} 个没过` } : { ok: true, title: "改过的任务都试跑通过" },
+    untried.length ? { ok: false, title: `改过的任务都试跑完成 · ${untried.length} 个没有` } : { ok: true, title: "改过的任务都试跑完成" },
     { ok: true, title: `最低 App ${minApp}（${why}）` },
   ];
   const failed = checks.filter((c) => c.ok === false).length;
@@ -133,49 +134,33 @@ export function PublishPage() {
   /** A check's issue under its row: where, why, and a way there. */
   const issueRow = (i: CheckIssue, k: string, warn = false) => {
     const place = placeOf(i.where, draft.body) ?? locate(i.location, draft.body);
-    return <div key={k} className={`${p.row} ${warn ? p.warn : p.issue}`}><span className={p.mark} />
-      <span className={p.grow}>{place ? `${place.label}：` : ""}{i.reason}</span>{place && <Link to={place.to} className={p.link}>去改 ›</Link>}</div>;
+    return <div key={k} className={p.issue} data-warn={warn ? "true" : undefined}><span className={p.grow}>{place ? `${place.label}：` : ""}{i.reason}</span>{place && <Link to={place.to} className={w.linkBtn}>去改</Link>}</div>;
   };
+  const passed = checks.filter((c) => c.ok === true).length;
+  const onSync = (said: [string, boolean] | null, result?: SyncResult) => { setSynced(said); setSyncResult(result ?? null); };
   return (
     <>
-      <h1 className={p.title}>发布 {version.trim() || ""}</h1>
+      <div className={w.homeHead}><h1 className={w.h1Small}>发布</h1><SyncTools changed={rows.filter((r) => r.changed).length} onDone={onSync} /></div>
+      <RepoAhead changed={rows.filter((r) => r.changed).length} onDone={onSync} />
+      {syncResult ? <SyncReport result={syncResult} body={draft.body} onUndone={(said) => { if (said[1]) { setSyncResult(null); setSynced(said); } }} />
+        : synced && <div role="status" className={synced[1] ? `${w.muted} ${w.okText}` : w.message}>{synced[0]}</div>}
+      <Hero aria-label="这次发布" className={p.hero}>
+        <Tile icon="upload" hue={1} size={56} on />
+        <span className={p.heroText}><label htmlFor="v">版本</label>
+          <input id="v" className={p.version} value={version} placeholder="v1.2.0" aria-invalid={!!version && !validVersion} onChange={(e) => setVersion(e.target.value)}
+            onBlur={() => setSettled(version)} onKeyDown={(e) => { if (e.key === "Enter") setSettled(version); }} />
+          <span>{draft.baseVersion || "上个版本"} 之后{suggested && suggested !== version.trim() ? ` · 建议 ${suggested}` : anyNew ? " · 有新任务，升次版本" : suggested ? " · 没有新任务，升补丁" : ""}</span></span>
+        <span className={p.figures}><Figure value={changes.length} unit="处" label="改动" /><Figure value={passed} unit={`/ ${checks.length}`} label="检查" /></span>
+      </Hero>
       <div className={p.layout}>
         <div className={p.left}>
-          <section className={w.card} aria-labelledby="ck">
-            <div className={p.head}><b id="ck" className={p.grow}>检查</b>
-              <SyncTools changed={rows.filter((r) => r.changed).length} onDone={(said, result) => { setSynced(said); setSyncResult(result ?? null); }} /></div>
-            <RepoAheadRow changed={rows.filter((r) => r.changed).length} onDone={(said, result) => { setSynced(said); setSyncResult(result ?? null); }} />
-            {syncResult ? <div className={p.row}><SyncReport result={syncResult} body={draft.body} onUndone={(said) => { if (said[1]) { setSyncResult(null); setSynced(said); } }} /></div>
-              : synced && <div role="status" className={`${p.row} ${synced[1] ? `${w.muted} ${w.okText}` : w.message}`}>{synced[0]}</div>}
-            {checks.map((c, i) => <div key={i}>
-              <div className={p.row}>
-                <span className={p.mark} data-ok={c.ok === null ? "wait" : String(c.ok)} aria-hidden="true">{c.ok === null ? "…" : c.ok ? "✓" : "✗"}</span>
-                <span className={p.grow}>{c.title}</span>
-                {c.link && <Link to={c.link[0]} className={p.link}>{c.link[1]}</Link>}
-                {i === 0 && unsaved > 0 && <button type="button" className={`${w.btn} ${w.sm}`} disabled={saving} onClick={() => void saveAll()}>{saving ? "保存中…" : "全部保存"}</button>}
-              </div>
-              {i === 0 && unsavedKeys.map((k) => <div key={k} className={`${p.row} ${p.issue}`}><span className={p.mark} />
-                <span className={p.grow}>{scriptName(k)}{conflicts.includes(k) ? " · 冲突" : ""}</span><Link to={scriptPath(k)} className={p.link}>去看 ›</Link></div>)}
-              {i === 0 && saveText && <div className={`${p.row} ${saveText === "已保存" ? w.muted : w.message}`}>{saveText}</div>}
-              {i === 1 && check && !check.ok && (allIssues ? check.issues : check.issues.slice(0, 5)).map((x, k) => issueRow(x, `i${k}`))}
-              {i === 1 && check && check.issues.length > 5 && <div className={`${p.row} ${p.issue}`}><span className={p.mark} />
-                <button type="button" className={p.link} onClick={() => setAllIssues(!allIssues)}>{allIssues ? "收起" : `其余 ${check.issues.length - 5} 处 ›`}</button></div>}
-              {i === 1 && check && (check.warnings?.length ?? 0) > 0 && <>
-                <div className={`${p.row} ${p.warn}`}><span className={p.mark} data-ok="wait" aria-hidden="true">!</span><span className={p.grow}>提醒 {check.warnings!.length} 条 · 不挡发布</span></div>
-                {check.warnings!.map((x, k) => issueRow(x, `w${k}`, true))}
-              </>}
-              {i === 2 && untried.map((r) => <div key={r.task.id} className={`${p.row} ${p.issue}`}><span className={p.mark} />
-                <span className={p.grow}>{r.task.name} · {r.label}</span><Link to={`${wbPaths.task(r.task.id)}?scope=task`} className={p.link}>整任务试跑 ›</Link></div>)}
-            </div>)}
-          </section>
-          <section className={w.card} aria-labelledby="ch">
-            <div className={p.head}><b id="ch" className={p.grow}>改动</b><span className={w.muted}>对比 {draft.baseVersion || "上个版本"}</span></div>
-            {changes.map((c) => (
-              <div key={c.key}>
-                <div className={p.row}>
-                  <span className={p.grow}>{c.name}{both.has(c.key) && <span className={w.both} title="仓库也改了它，留的是你的"> 两边都改</span>}</span><span className={w.muted}>{c.summary}</span>
-                  {c.diffs.length > 0 && <button type="button" className={p.link} aria-expanded={open === c.key} onClick={() => setOpen(open === c.key ? null : c.key)}>差异 {open === c.key ? "▾" : "›"}</button>}
-                </div>
+          <section className={p.section} aria-labelledby="ch">
+            <h2 id="ch" className={p.h2}>改动</h2>
+            {changes.length > 0 && <div className={p.changes}>{changes.map((c) => { const [icon, hue] = changeLook(c.key, draft.body);
+              return <div key={c.key} className={`${w.card} ${p.change}`} data-open={open === c.key ? "true" : undefined}>
+                <div className={p.changeTop}><Tile icon={icon} hue={hue} size={44} />
+                  <span className={p.changeText}><b>{c.name}{both.has(c.key) && <span className={w.both} title="仓库也改了它，留的是你的">两边都改</span>}</b><span className={w.muted}>{c.summary}</span></span></div>
+                {c.diffs.length > 0 && <button type="button" className={`${w.btn} ${w.sm} ${p.diffBtn}`} aria-expanded={open === c.key} onClick={() => setOpen(open === c.key ? null : c.key)}>{open === c.key ? "收起" : "看差异"}</button>}
                 {open === c.key && c.diffs.map((d) => (
                   <div key={d.label} className={p.diff}>
                     <div className={p.diffHead}>{d.label}</div>
@@ -184,26 +169,40 @@ export function PublishPage() {
                     ))}
                   </div>
                 ))}
-              </div>
-            ))}
-            {!changes.length && <div className={`${p.row} ${w.muted}`}>没有改动</div>}
-            {base === null && changes.length > 0 && <div className={`${p.row} ${w.muted}`}>服务器没给上个版本的内容，只能看哪些改过</div>}
+              </div>; })}</div>}
+            {!changes.length && <div className={`${w.card} ${w.empty}`}>没有改动</div>}
+            {base === null && changes.length > 0 && <span className={w.muted}>服务器没给上个版本的内容，只能看哪些改过</span>}
+          </section>
+          <section className={`${w.card} ${p.notesCard}`} aria-label="更新说明">
+            <label className={p.h2} htmlFor="n">更新说明</label>
+            <textarea id="n" className={p.input} rows={4} placeholder="玩家会看到" value={changelog} onChange={(e) => setChangelog(e.target.value)} />
           </section>
         </div>
-        <section className={`${w.card} ${p.right}`} aria-label="版本">
-          <label className={p.lbl} htmlFor="v">版本</label>
-          <input id="v" className={`${p.input} ${p.mono}`} value={version} placeholder="v1.2.0" onChange={(e) => setVersion(e.target.value)}
-            onBlur={() => setSettled(version)} onKeyDown={(e) => { if (e.key === "Enter") setSettled(version); }} />
-          {suggested && <span className={w.muted}>建议 {suggested}：{anyNew ? "有新任务，升次版本" : "没有新任务，升补丁"}</span>}
-          <label className={p.lbl} htmlFor="n">更新说明</label>
-          <textarea id="n" className={p.input} rows={4} value={changelog} onChange={(e) => setChangelog(e.target.value)} />
+        <section className={`${w.card} ${p.right}`} aria-labelledby="ck">
+          <h2 id="ck" className={p.h2}>检查</h2>
+          <div className={p.checks}>{checks.map((c, i) => <div key={i} className={p.check}>
+            <div className={p.row}>
+              {c.ok === null ? <Tile icon="wait" hue={0} size={28} /> : <Sign tone={c.ok ? "ok" : "bad"} />}
+              <span className={p.grow}>{c.title}</span>
+              {c.link && <Link to={c.link[0]} className={w.linkBtn}>{c.link[1]}</Link>}
+              {i === 0 && unsaved > 0 && <button type="button" className={`${w.btn} ${w.sm}`} disabled={saving} onClick={() => void saveAll()}>{saving ? "保存中…" : "全部保存"}</button>}
+            </div>
+            {i === 0 && unsavedKeys.map((k) => <div key={k} className={p.issue}><span className={p.grow}>{scriptName(k)}{conflicts.includes(k) ? " · 冲突" : ""}</span><Link to={scriptPath(k)} className={w.linkBtn}>去看</Link></div>)}
+            {i === 0 && saveText && <div className={`${p.issue} ${saveText === "已保存" ? w.muted : w.message}`}>{saveText}</div>}
+            {i === 1 && check && !check.ok && (allIssues ? check.issues : check.issues.slice(0, 5)).map((x, k) => issueRow(x, `i${k}`))}
+            {i === 1 && check && check.issues.length > 5 && <div className={p.issue}><button type="button" className={w.linkBtn} onClick={() => setAllIssues(!allIssues)}>{allIssues ? "收起" : `其余 ${check.issues.length - 5} 处`}</button></div>}
+            {i === 1 && check && (check.warnings?.length ?? 0) > 0 && <>
+              <div className={p.row}><Sign tone="warn" /><span className={p.grow}>提醒 {check.warnings!.length} 条 · 不挡发布</span></div>
+              {check.warnings!.map((x, k) => issueRow(x, `w${k}`, true))}
+            </>}
+            {i === 2 && untried.map((r) => <div key={r.task.id} className={p.issue}><Dot tone={r.tone === "fail" ? "bad" : "none"} />
+              <span className={p.grow}>{r.task.name}</span><Link to={`${wbPaths.task(r.task.id)}?scope=task`} className={`${w.btn} ${w.sm}`}><Icon name="play" size={16} />去试跑</Link></div>)}
+          </div>)}</div>
           <div className={p.plan}>{!maintainer ? "需要任务仓库的写权限" : !validVersion ? "版本号形如 v1.2.0" : version.trim() !== settled.trim() ? "填好版本号后预演" : plan === null ? "预演中…"
             : typeof plan === "string" ? <span className={w.message}>预演：<Located text={plan} body={draft.body} /></span>
-            : `预演：包 ${kb(plan.bundleBytes)} · 上传 ${plan.uploads.length} 张图 ${kb(plan.uploadBytes)} · 复用 ${plan.reused.length}`}</div>
-          <div className={p.confirm}>
-            <button type="button" className={`${w.btn} ${w.primary} ${p.center}`}
-              disabled={!maintainer || failed > 0 || !check || busy || !validVersion || stale || !changelog.trim() || typeof plan === "string"} onClick={() => confirmBox.current?.showModal()}>{label}</button>
-          </div>
+            : `包 ${kb(plan.bundleBytes)} · 上传 ${plan.uploads.length} 张图 ${kb(plan.uploadBytes)} · 复用 ${plan.reused.length}`}</div>
+          <button type="button" className={`${w.btn} ${w.primary} ${p.go}`}
+            disabled={!maintainer || failed > 0 || !check || busy || !validVersion || stale || !changelog.trim() || typeof plan === "string"} onClick={() => confirmBox.current?.showModal()}>{label}</button>
           <dialog ref={confirmBox} className={p.dialog} aria-labelledby="pubTitle">
             <b id="pubTitle" className={p.dialogTitle}>发布 {version.trim()}？</b>
             <div className={p.dialogPart}><span className={p.lbl}>改了</span>
@@ -223,9 +222,10 @@ export function PublishPage() {
   );
 }
 
-/** 仓库有新版本 as a row of the checks, only when there is one. */
-function RepoAheadRow(props: Parameters<typeof RepoAhead>[0]) {
-  return <div className={p.rowWrap}><RepoAhead {...props} /></div>;
+/** A change's icon and color: a task's own, 片段, 素材 or the game. */
+function changeLook(key: string, body: Obj): [IconName, Hue] {
+  if (key.startsWith("tasks/")) { const t = tasks(body).find((x) => `tasks/${x.id}` === key); const c = str(t?.raw.category); return [taskIcon(key.slice(6), c), categoryHue(c)]; }
+  return key.startsWith("snippets/") ? ["piece", 3] : key === "assets" ? ["image", 4] : ["map", 5];
 }
 
 /** The next version after [last]: a minor step when a task is new, else a patch. */
@@ -283,7 +283,7 @@ function changesOf(body: Obj, base: Obj | null, bases: Record<string, string>, d
   const addedRes = resIds.filter((id) => bases[`resources/${id}`] === undefined).length;
   const removedRes = Object.keys(bases).filter((k) => k.startsWith("resources/") && !resIds.includes(k.slice(10))).length;
   const assets: string[] = [];
-  if (addedRes || removedRes) assets.push(`模板 ${[addedRes && `+${addedRes}`, removedRes && `−${removedRes}`].filter(Boolean).join(" ")}`);
+  if (addedRes || removedRes) assets.push(`图 ${[addedRes && `+${addedRes}`, removedRes && `−${removedRes}`].filter(Boolean).join(" ")}`);
   const colorsOf = (b: Obj) => { const lib = target(b, game)?.library; return isObj(lib) && isObj(lib.colors) ? Object.keys(lib.colors) : []; };
   const gameChanged = digests[`targets/${game}`] !== undefined && bases[`targets/${game}`] !== undefined && digests[`targets/${game}`] !== bases[`targets/${game}`];
   if (base) {

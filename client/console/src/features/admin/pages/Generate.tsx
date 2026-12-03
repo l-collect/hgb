@@ -1,18 +1,19 @@
 import { useState } from "react";
-import { Button, Chips, Message, Stepper } from "../../../components/ui";
+import { Button, Chips, Message, SegmentTabs, Stepper, ui } from "../../../components/ui";
+import { Hero, Icon, Sign } from "../../dev/kit";
 import { admin, save, stamp, type Generated } from "../api";
 import { ask } from "../../../components/Confirm";
 import { toast } from "../../../components/Toast";
 import { failure } from "../failure";
 import { dateInput, duration, endOfDay, MAX_DAYS } from "../format";
-import { AlertIcon, DownloadIcon } from "../icons";
+import { DownloadIcon } from "../icons";
 import { Drawer } from "./parts";
 import s from "./pages.module.css";
 
 type Length = "30" | "90" | "365" | "forever" | "custom";
 
 /**
- * 批量生成, in the drawer: fill in, then the codes in plain text. The server keeps only their digests, so this is the one
+ * 批量生成, in a dialog: fill in, then the codes in plain text. The server keeps only their digests, so this is the one
  * time they can be seen; closing asks first unless they were copied or saved.
  */
 export function Generate({ onClose, onGenerated }: { onClose: () => void; onGenerated: () => void }) {
@@ -27,6 +28,7 @@ export function Generate({ onClose, onGenerated }: { onClose: () => void; onGene
   const [done, setDone] = useState<Generated | null>(null);
   const [kept, setKept] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [one, setOne] = useState<Set<string>>(() => new Set());
 
   const days = length === "forever" ? null : length === "custom" ? custom : Number(length);
   const valid = count != null && count >= 1 && count <= 500 && (days === null || (days != null && days >= 1 && days <= MAX_DAYS)) && (limited === "none" || !!until);
@@ -64,16 +66,18 @@ export function Generate({ onClose, onGenerated }: { onClose: () => void; onGene
 
   if (done) return (
     <Drawer title={`已生成 ${done.codes.length} 个`} onClose={close}
-      foot={<><Button onClick={download}><DownloadIcon />导出 CSV</Button><Button onClick={copy}>{copied ? "已复制" : "复制全部"}</Button><Button variant="primary" onClick={close}>好了</Button></>}>
-      <div className={s.once} role="alert"><span className={s.onceTile}><AlertIcon /></span><b>明文只显示这一次</b></div>
-      <div className={s.plain}>{done.codes.map((code) => <span key={code}>{code}</span>)}</div>
+      foot={<><Button className={ui.large} onClick={download}><DownloadIcon />导出 CSV</Button><Button className={ui.large} variant={kept ? "ghost" : "primary"} onClick={copy}><Icon name="copy" size={18} />{copied ? "已复制" : "复制全部"}</Button><Button className={ui.large} variant={kept ? "primary" : "ghost"} onClick={close}>好了</Button></>}>
+      <Hero look={2} className={s.madeHero} role="alert"><Sign tone="ok" size={44} /><span className={s.madeText}><b>已生成 {done.codes.length} 个</b><span>明文只显示这一次</span></span></Hero>
+      <div className={s.plain}>{done.codes.map((code) => <button key={code} type="button" aria-label={`复制 ${code}`} data-on={one.has(code) ? "true" : undefined}
+        onClick={() => navigator.clipboard.writeText(code).then(() => { const next = new Set(one).add(code); setOne(next); if (next.size === done.codes.length) setKept(true); }, () => toast("复制失败，请改用导出 CSV", { tone: "bad" }))}><span>{code}</span><Icon name={one.has(code) ? "check" : "copy"} size={16} /></button>)}</div>
       <span className={s.meta}>{duration(done.days)}{done.batch ? ` · 批次「${done.batch}」` : ""}</span>
     </Drawer>
   );
   return (
     <Drawer title="批量生成" onClose={onClose}
-      foot={<><Button onClick={onClose}>取消</Button><Button variant="primary" disabled={!valid || busy} onClick={generate}>{busy ? "生成中…" : `生成 ${count ?? ""} 个`}</Button></>}>
-      <div className={s.group}><span className={s.label}>数量</span><Stepper label="数量" value={count} onChange={setCount} min={1} max={500} /></div>
+      foot={<><Button className={ui.large} onClick={onClose}>取消</Button><Button className={ui.large} variant="primary" disabled={!valid || busy} onClick={generate}>{busy ? "生成中…" : `生成 ${count ?? ""} 个`}</Button></>}>
+      <Hero className={s.genHero}><span className={s.heroBig}><b>{count ?? "—"}</b>个</span><span className={s.genDays}>{days === null ? "永久" : days ? `${days} 天` : "—"}</span></Hero>
+      <div className={s.countRow}><span>数量</span><Stepper label="数量" value={count} onChange={setCount} min={1} max={500} /></div>
       <div className={s.group}>
         <span className={s.label}>时长</span>
         <Chips label="时长" value={length} onChange={setLength} items={[["30", "30 天"], ["90", "90 天"], ["365", "365 天"], ["forever", "永久"], ["custom", "自定义"]]} />
@@ -85,7 +89,7 @@ export function Generate({ onClose, onGenerated }: { onClose: () => void; onGene
       </div>
       <div className={s.group}>
         <span className={s.label}>有效期</span>
-        <Chips label="有效期" value={limited} onChange={setLimited} items={[["none", "不限"], ["until", "指定截止日"]]} />
+        <SegmentTabs label="有效期" value={limited} onChange={setLimited} items={[["none", "不限"], ["until", "指定截止日"]]} />
         {limited === "until" && <label className={s.inlineField}><input type="date" aria-label="兑换截止日" className={s.input} value={until} min={dateInput(Date.now())} max={dateInput(Date.now() + MAX_DAYS * 86400000)} onChange={(e) => setUntil(e.target.value)} />前兑换</label>}
       </div>
       <Message text={error} />

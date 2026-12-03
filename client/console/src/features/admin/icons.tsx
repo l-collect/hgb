@@ -14,4 +14,3 @@ export const PlusIcon = ({ size = 18 }: { size?: number }) => line(size, 2, <pat
 export const DownloadIcon = ({ size = 18 }: { size?: number }) => line(size, 1.75, <path d="M12 4v10M8 10l4 4 4-4M5 19h14" />);
 export const SearchIcon = ({ size = 18 }: { size?: number }) => line(size, 1.75, <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>);
 export const CloseIcon = ({ size = 18 }: { size?: number }) => line(size, 2, <path d="M6 6l12 12M18 6 6 18" />);
-export const AlertIcon = ({ size = 18 }: { size?: number }) => line(size, 2, <><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5v.01" /></>);

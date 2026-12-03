@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { ask } from "../../components/Confirm";
-import { Popover } from "../../components/ui";
+import { MoreMenu, Popover } from "../../components/ui";
 import { useConsole } from "../../state/context";
 import { dev, draftBase, latestRelease, type DraftSnapshot, type Json, type LatestRelease, type Obj, type SyncResult } from "./api";
 import { failure, useDev } from "./context";
+import { Icon } from "./kit";
 import { snippets, str, tasks } from "./model";
 import { Sides } from "./PatchConflicts";
 import w from "./Wb.module.css";
@@ -112,11 +113,11 @@ export function SyncTools({ onDone, changed }: { onDone: (said: [string, boolean
     onDone(problem ? [problem, false] : ["已删除草稿，换成了仓库最新版本 · 旧的在「快照」里", true]);
   };
   return <>
-    <button type="button" className={w.btn} disabled={busy} onClick={() => void sync()}>{busy ? "同步中…" : "从仓库同步"}</button>
-    <Popover label="快照" plain trigger={<span className={w.btn}>快照 ▾</span>}>
+    <button type="button" className={`${w.btn} ${w.raised}`} disabled={busy} onClick={() => void sync()}><Icon name="sync" size={18} />{busy ? "同步中…" : "从仓库同步"}</button>
+    <Popover label="快照" plain trigger={<span className={`${w.btn} ${w.raised}`}>快照<Icon name="down" size={16} /></span>}>
       {(close) => <Snapshots game={game} onRestore={(snap) => { close(); void restore(snap); }} />}
     </Popover>
-    <button type="button" className={w.btn} disabled={busy} style={{ color: "var(--color-danger)" }} onClick={() => void remove()}>删除草稿</button>
+    <MoreMenu label="草稿的更多操作" actions={[["删除草稿", () => { if (!busy) void remove(); }, true]]} />
   </>;
 }
 
@@ -159,7 +160,7 @@ export function syncedName(path: string, body: Obj | null | undefined): string {
   if (kind === "tasks") return `任务 ${(body && tasks(body).find((t) => t.id === id)?.name) || id}`;
   if (kind === "snippets") return `片段 ${(body && str(snippets(body).find((x) => String(x.id) === id)?.name)) || id}`;
   if (kind === "targets") return "游戏与页面";
-  if (kind === "resources") return `模板 ${id}`;
+  if (kind === "resources") return `图 ${id}`;
   return path;
 }
 

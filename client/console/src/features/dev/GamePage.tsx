@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Sample } from "./api";
 import { useDev } from "./context";
+import { Figure, Hero, Icon, Tile } from "./kit";
 import { REF } from "./layout";
 import { arr, nodeDigest, objs, str, target } from "./model";
 import { Fallbacks } from "./PageGraph";
@@ -10,8 +11,8 @@ import g from "./Game.module.css";
 
 const IDENTITY: Record<string, string> = { NONE: "不分账号", OPTIONAL: "可分账号", REQUIRED: "必分账号" };
 
-/** The 游戏 card on top of 页面: the target app, how its screens are read, the account policy and generic close fallbacks. */
-export function GameCard({ samples }: { samples: Sample[] }) {
+/** The game's gradient card on top of 界面库 (its pages, elements and samples), opened: the target app, how its screens are read, the account policy and generic close fallbacks. */
+export function GameCard({ samples, pages, elements }: { samples: Sample[]; pages: number; elements: number }) {
   const { draft, game, gameName, apply } = useDev();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState<[string, boolean] | null>(null);
@@ -36,16 +37,14 @@ export function GameCard({ samples }: { samples: Sample[] }) {
   };
   const identity = IDENTITY[str(app.identityPolicy) ?? ""] ?? str(app.identityPolicy) ?? "—";
   return (
-    <section className={`${w.card} ${g.card} ${g.game}`} aria-label="游戏">
-      <button type="button" className={g.summary} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className={g.tile} aria-hidden="true">{gameName.slice(0, 1)}</span>
-        <span className={g.sumText}>
-          <b>{gameName}</b>
-          <span className={`${w.muted} ${g.clip} ${g.mono}`}>{packageList.length === 0 ? "没写包名" : packageList.length === 1 ? packageList[0] : `${packageList[0]} · ${packageList.length} 个包`}</span>
-        </span>
-        <span className={g.toggle}>{open ? "收起" : "展开"}</span>
-      </button>
-      {open && <div className={g.cols}>
+    <>
+      <Hero aria-label="游戏">
+        <Tile icon="map" hue={1} size={56} on />
+        <span className={w.heroText}><b>{gameName}</b><span className={g.clip}>{packageList.length === 0 ? "没写包名" : packageList.length === 1 ? packageList[0] : `${packageList[0]} · ${packageList.length} 个包`}</span></span>
+        <span className={g.figures}><Figure value={pages} label="页面" /><Figure value={elements} label="元素" /><Figure value={samples.length} label="样本" /></span>
+        <button type="button" className={`${w.btn} ${w.raised}`} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="sliders" size={18} />{open ? "收起设置" : "游戏设置"}</button>
+      </Hero>
+      {open && <div className={`${w.card} ${g.card} ${g.cols}`}>
         <div className={g.colMain}>
           <div className={g.pair}>
             <div className={g.f} style={{ flex: "1 1 140px" }}><label htmlFor="gn">名称</label><input id="gn" value={name} onChange={(e) => setName(e.target.value)} onBlur={save} /></div>
@@ -57,11 +56,11 @@ export function GameCard({ samples }: { samples: Sample[] }) {
             <div className={g.fact}><span className={w.muted}>账号</span><b>{identity}</b></div>
           </div>
           <div className={g.ratios}><span className={g.lb}>样本比例</span>
-            <div className={g.pair}>{ratios.length ? ratios.map(([k, n]) => <span key={k} className={`${g.ratio} ${n > 1 ? "" : w.muted}`}>{k} · {n}</span>) : <span className={w.muted}>没有样本</span>}</div></div>
+            {ratios.length ? ratios.map(([k, n]) => <span key={k} className={g.ratio}><span>{k}</span><span className={g.ratioBar}><span style={{ width: `${n / samples.length * 100}%` }} /></span><b>{n}</b></span>) : <span className={w.muted}>没有样本</span>}</div>
           {text && <div className={text[1] ? `${w.muted} ${w.okText}` : w.message}>{text[0]}</div>}
         </div>
         <Fallbacks />
       </div>}
-    </section>
+    </>
   );
 }

@@ -33,7 +33,7 @@ export const templateOf = (subject: string, templates: Template[]) => templates.
 
 /**
  * 漂移 on top of 素材: what drifted, and the way through it in order: ① 采一张新的 → ② 对比 (old and new side by side) →
- * ③ 替换模板 (image kinds: cut it again on the new sample, same name) or 加入样本 (text, colours: the new sample kept, named
+ * ③ 替换图 (image kinds: cut it again on the new sample, same name) or 加入样本 (text, colours: the new sample kept, named
  * for the page) → 清掉这条预警.
  */
 export function DriftGuide({ drift, onFocus }: { drift: { state: string; kind: string; subject: string }; onFocus: (focus: DriftFocus) => void }) {
@@ -84,7 +84,7 @@ export function DriftGuide({ drift, onFocus }: { drift: { state: string; kind: s
     finally { setControl(null); setSentAt(null); }
   };
   const cancel = () => { control?.abort(); setSaid(["已取消", true]); };
-  /** ③ for an image: the new sample open with 裁模板, to cut it again under the same name. */
+  /** ③ for an image: the new sample open with 裁图, to cut it again under the same name. */
   const recut = () => {
     if (!fresh) return;
     onFocus({ tab: "samples", tool: "template", key: `${key}:cut` });
@@ -124,7 +124,7 @@ export function DriftGuide({ drift, onFocus }: { drift: { state: string; kind: s
         <button type="button" className={`${w.btn} ${w.sm} ${step === 1 ? w.primary : ""}`} disabled={!!control} onClick={() => void take()}>
           ① {control ? "采一张…" : fresh ? "再采一张" : "采一张新的"}</button>
         <button type="button" className={`${w.btn} ${w.sm} ${step === 2 ? w.primary : ""}`} disabled={!fresh} aria-pressed={comparing} onClick={() => setComparing(!comparing)}>② 对比</button>
-        {image ? <button type="button" className={`${w.btn} ${w.sm} ${step === 3 ? w.primary : ""}`} disabled={!fresh} onClick={recut}>③ 替换模板</button>
+        {image ? <button type="button" className={`${w.btn} ${w.sm} ${step === 3 ? w.primary : ""}`} disabled={!fresh} onClick={recut}>③ 替换图</button>
           : <button type="button" className={`${w.btn} ${w.sm} ${step === 3 ? w.primary : ""}`} disabled={!fresh || kept} onClick={() => void keep()}>③ {kept ? "已加入样本" : "加入样本"}</button>}
         <button type="button" className={`${w.btn} ${w.sm} ${step === 4 ? w.primary : ""}`} onClick={() => void clear()}>清掉这条预警</button>
       </div>

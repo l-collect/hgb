@@ -416,7 +416,7 @@ function Inner(p: CanvasProps) {
       {p.onRetry && <button type="button" className={c.btn} onClick={p.onRetry}>再试一次</button>}
       <button type="button" className={`${c.btn} ${c.ghost}`} onClick={() => setHideRun(true)}>隐藏轨迹</button></div>
     : p.run ? <div className={c.banner} role="status">
-      <span className={c.bannerText}>{hideRun ? "试跑轨迹已隐藏" : `回放 · 走过 ${p.run.steps} 句 · 共 ${p.run.secs} 秒${p.run.passed ? " · 通过" : ""}`}</span>
+      <span className={c.bannerText}>{hideRun ? "试跑轨迹已隐藏" : `回放 · 走过 ${p.run.steps} 句 · 共 ${p.run.secs} 秒${p.run.passed ? " · 完成" : ""}`}</span>
       <button type="button" className={`${c.btn} ${c.ghost}`} onClick={() => setHideRun(!hideRun)}>{hideRun ? "显示轨迹" : "隐藏轨迹"}</button></div>
     : null;
 

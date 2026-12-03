@@ -1,3 +1,4 @@
+import { ask } from "../../components/Confirm";
 import { useState } from "react";
 import { Stepper } from "../../components/ui";
 import { dev, follow, judgeOnServer, type Json, type Obj, type Sample } from "./api";
@@ -134,7 +135,7 @@ export function Fallbacks() {
   const done = async (id: string | null, next: Obj | null) => { const problem = await save("fallbacks", id, next); if (problem) setText(problem); else { setText(null); setEdit(null); } };
   return (
     <div className={g.fallbacks}>
-      <div className={g.headRow}><b className={g.grow}>通用关闭 · {list.length}</b>
+      <div className={g.headRow}><b className={g.grow}>看到就关 {list.length}</b>
         <button type="button" className={`${w.btn} ${g.hit}`} onClick={() => setEdit("new")}>新建规则</button></div>
       {list.map((fb) => edit === fb.id
         ? <FallbackForm key={String(fb.id)} fb={fb} lib={lib} onSave={(n) => done(String(fb.id), n)} onDelete={() => done(String(fb.id), null)} onCancel={() => setEdit(null)} />
@@ -208,7 +209,7 @@ export function PageDefForm({ page, known, taken = [], onSave, onDelete, onCance
           onSave({ ...kept, id, name: name.trim(), state, ...(prioNum !== 0 ? { priority: prioNum } : {}) });
         }}>保存</button>
         <button type="button" className={w.btn} onClick={onCancel}>取消</button>
-        {onDelete && <button type="button" className={w.btn} style={{ color: "var(--color-danger)" }} onClick={() => { if (confirm("删除这个页面？")) onDelete(); }}>删除</button>}
+        {onDelete && <button type="button" className={`${w.btn} ${w.dangerText}`} onClick={() => { void ask({ title: "删除这个页面？", ok: "删除", danger: true }).then((yes) => { if (yes) onDelete(); }); }}>删除</button>}
       </div>
     </div>
   );
@@ -244,7 +245,7 @@ export function RouteForm({ route, pages, lib, taken = [], from: fixedFrom, onSa
           onSave({ ...kept, id, from, to, use, ...(costNum !== 1 ? { cost: costNum } : {}) });
         }}>保存</button>
         <button type="button" className={w.btn} onClick={onCancel}>取消</button>
-        {onDelete && <button type="button" className={w.btn} style={{ color: "var(--color-danger)" }} onClick={() => { if (confirm("删除这条路线？")) onDelete(); }}>删除</button>}
+        {onDelete && <button type="button" className={`${w.btn} ${w.dangerText}`} onClick={() => { void ask({ title: "删除这条路线？", ok: "删除", danger: true }).then((yes) => { if (yes) onDelete(); }); }}>删除</button>}
       </div>
     </div>
   );
@@ -276,7 +277,7 @@ function FallbackForm({ fb, lib, taken = [], onSave, onDelete, onCancel }: {
           onSave({ ...kept, id, name: name.trim(), use, ...(maxNum !== 3 ? { maximum: maxNum } : {}) });
         }}>保存</button>
         <button type="button" className={w.btn} onClick={onCancel}>取消</button>
-        {onDelete && <button type="button" className={w.btn} style={{ color: "var(--color-danger)" }} onClick={() => { if (confirm("删除这个关闭候选？")) onDelete(); }}>删除</button>}
+        {onDelete && <button type="button" className={`${w.btn} ${w.dangerText}`} onClick={() => { void ask({ title: "删除这个关闭候选？", ok: "删除", danger: true }).then((yes) => { if (yes) onDelete(); }); }}>删除</button>}
       </div>
     </div>
   );

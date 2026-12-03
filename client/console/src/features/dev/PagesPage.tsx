@@ -1,22 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiFailure } from "../../api/client";
 import { Pill, SegmentTabs } from "../../components/ui";
-import { dev, type Obj, type Sample } from "./api";
+import { dev, type Json, type Obj, type Sample } from "./api";
 import { failure, useDev } from "./context";
 import { GameCard } from "./GamePage";
+import { elementPath } from "./element/path";
+import { Dot, Icon, IconButton, Tile, type StateTone } from "./kit";
+import { uiLibOf } from "./library";
 import { describeInterruption, InterruptionForm } from "./Interruptions";
 import { childIds, inlineStates, isObj, objs, states, str, target } from "./model";
 import { judge, pageProbe, PageDefForm, RouteForm, serverIdOf, useLibrarySave, type Cell, type Column, type JudgeTable } from "./PageGraph";
 import { conditionsOf, entryId, pageWaits, recognitionLine, type Wait } from "./StatesPage";
 import { useDevice } from "./wb";
-import { useQuery } from "../../router";
+import { navigate, useQuery } from "../../router";
 import w from "./Wb.module.css";
 import g from "./Game.module.css";
 import st from "./States.module.css";
 
 type Tab = "pages" | "interruptions" | "states";
 
-/** 页面: the game's pages, interruption pages and states; for a page its recognition, routes and the 判定 matrix (samples × pages). */
+/** 界面库: the game's pages, interruption pages and states; for a page its recognition, routes and the 判定 matrix (samples × pages). */
 export function PagesPage() {
   const { draft, game } = useDev();
   const phone = useDevice();
@@ -35,6 +38,7 @@ export function PagesPage() {
   const [routesOpen, setRoutesOpen] = useState(false);
   const [editRoute, setEditRoute] = useState<string | null>(null);
   const [allRows, setAllRows] = useState(false);
+  const detail = useRef<HTMLElement>(null);
   const pass = useRef(0);
   // Which table the running pass fills: a wait's table belongs to the state picked, so changing it drops that pass.
   const passInto = useRef<"pages" | "wait" | null>(null);
@@ -55,6 +59,7 @@ export function PagesPage() {
     if (passInto.current === "wait") { pass.current++; passInto.current = null; setBusy(false); }
   }, [pick, tab]);
   const waits = useMemo(() => serverWaits ?? (draft ? pageWaits(draft.body) : []), [serverWaits, draft]);
+  const uiLib = useMemo(() => uiLibOf(draft?.body, game), [draft, game]);
   if (!draft) return null;
   const app = target(draft.body, game);
   const library = isObj(app?.library) ? app!.library : {};
@@ -90,11 +95,16 @@ export function PagesPage() {
     if (n === pass.current) { setBusy(false); passInto.current = null; }
   };
 
+  const elementsIn = (page: string) => [...uiLib.elements.keys()].filter((n) => n.startsWith(`${page}.`)).length;
   const count = { pages: pages.length, interruptions: interruptions.length, states: stateList.length };
-  const listItems: { id: string; name: string; aside?: React.ReactNode; indent?: boolean }[] =
-    tab === "pages" ? pages.map((p) => ({ id: String(p.id), name: str(p.name) ?? String(p.id), aside: pagePill(analysis.byPage.get(String(p.id))) }))
-      : tab === "interruptions" ? interruptions.map((p) => ({ id: String(p.id), name: str(p.name) ?? String(p.id), aside: <span className={w.muted}>≤ {typeof p.maximum === "number" ? p.maximum : 3}</span> }))
-      : stateList.map((x) => ({ id: x.key, name: str(x.state.name) ?? str(x.state.id) ?? "", aside: <span className={w.muted}>{x.where === "状态库" ? "库" : "内联"}</span>, indent: !!str(x.state.base) }));
+  const listItems: { id: string; name: string; aside?: React.ReactNode; indent?: boolean; sub?: string; shot?: Sample; tone?: StateTone }[] =
+    tab === "pages" ? pages.map((p) => ({ id: String(p.id), name: str(p.name) ?? String(p.id), aside: pagePill(analysis.byPage.get(String(p.id))), shot: samples.find((x) => expected(x.name, str(p.name) ?? String(p.id))),
+      sub: [`能去 ${new Set(routes.filter((r) => r.from === p.id).map((r) => r.to)).size} 页`, elementsIn(str(p.name) ?? String(p.id)) ? `${elementsIn(str(p.name) ?? String(p.id))} 个元素` : ""].filter(Boolean).join(" · ") }))
+      : tab === "interruptions" ? interruptions.map((p) => ({ id: String(p.id), name: str(p.name) ?? String(p.id), sub: `最多关 ${typeof p.maximum === "number" ? p.maximum : 3} 次` }))
+      : stateList.map((x) => ({ id: x.key, name: str(x.state.name) ?? str(x.state.id) ?? "", sub: x.where === "状态库" ? "状态库" : x.where, indent: !!str(x.state.base) }));
+  /** Medium and narrow: the detail is under the list; what was chosen comes into view. */
+  const show = () => { if (detail.current && detail.current.getBoundingClientRect().top > 400) setTimeout(() => detail.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
+  const choose = (id: string) => { setPick(id); setEditing(null); show(); };
   const current = listItems.find((x) => x.id === pick) ?? listItems[0];
 
   const right = (() => {
@@ -116,22 +126,22 @@ export function PagesPage() {
       const unknownCols = table ? columns.filter((c) => table.rows.some((r) => typeof r.cells !== "string" && r.cells[c.id]?.unknown)) : [];
       return (
         <>
+          <div className={st.shot}>{current.shot ? <img src={dev.sampleImage(current.shot.id)} alt={`${current.name}的样本`} /> : <span><Icon name="image" size={28} />没样本</span>}</div>
           <div className={st.head}>
             <h2 className={st.title}>{current.name}</h2>
-            <button type="button" className={w.btn} onClick={() => setEditing(editing === pid ? null : pid)}>改认法</button>
-            <button type="button" className={`${w.btn} ${w.primary}`} disabled={busy || !samples.length || !pages.length} onClick={() => void run(columns, false, "pages")}>
-              {busy && table ? `判定中 ${table.rows.filter((r) => typeof r.cells === "string" || Object.keys(r.cells).length).length}/${samples.length}…` : busy ? "判定中…" : `在 ${samples.length} 张样本上判`}</button>
+            {elementsIn(current.name) > 0 && <button type="button" className={w.btn} onClick={() => navigate(elementPath({ page: current.name }))}><Icon name="frame" size={18} />看元素</button>}
+            <IconButton icon="edit" label="改认法" look="sunken" aria-pressed={editing === pid} onClick={() => setEditing(editing === pid ? null : pid)} />
           </div>
           {editing === pid ? <PageDefForm key={pid} page={page} known={known} onCancel={() => setEditing(null)}
             onSave={async (next) => { const p = await save("pages", pid, next); if (p) setText(p); else setEditing(null); }}
             onDelete={async () => { const p = await save("pages", pid, null); if (p) setText(p); else { setEditing(null); setPick(null); } }} /> : null}
-          <div className={`${w.card} ${st.facts}`}>
-            <div className={st.fact}><span className={st.k}>认法</span><span className={`${st.mono} ${st.grow}`}>{recognitionLine(page.state, known)}{typeof page.priority === "number" && page.priority ? ` · 优先级 ${page.priority}` : ""}</span></div>
-            <button type="button" className={`${st.fact} ${st.factButton}`} aria-expanded={routesOpen} onClick={() => setRoutesOpen(!routesOpen)}>
-              <span className={st.k}>路线</span>
-              <span className={st.grow}>{pid === String(pages[0]?.id) ? "起点" : path ? <>{path.ids.map((id, i) => <span key={i}>{i > 0 && " → "}{id === pid ? <b>{nameOf(id)}</b> : nameOf(id)}</span>)} · 代价 {path.cost}</> : "走不到"}</span>
-              <span className={w.muted}>{mine.length} 条 {routesOpen ? "▾" : "›"}</span>
-            </button>
+          <section className={st.block}><h3>怎么认</h3><Ways state={page.state} known={known} />
+            {typeof page.priority === "number" && page.priority ? <span className={w.muted}>优先级 {page.priority}</span> : null}</section>
+          <section className={st.block}><span className={st.head}><h3 className={st.grow}>从这儿能去</h3>
+              <button type="button" className={w.linkBtn} aria-expanded={routesOpen} onClick={() => setRoutesOpen(!routesOpen)}>{routesOpen ? "收起路线" : `路线 ${mine.length} 条`}</button></span>
+            <span className={st.chips}>{[...new Set(routes.filter((r) => r.from === pid).map((r) => String(r.to)))].map((id) => <button key={id} type="button" className={`${w.btn} ${w.sm}`} onClick={() => choose(id)}>{nameOf(id)}<Icon name="next" size={14} /></button>)}
+              {!routes.some((r) => r.from === pid) && <span className={w.muted}>哪儿都去不了</span>}</span>
+            <span className={w.muted}>{pid === String(pages[0]?.id) ? "起点" : path ? `${path.ids.map(nameOf).join(" → ")} · 代价 ${path.cost}` : "从起点走不到"}</span>
             {routesOpen && <div className={st.routes}>
               {mine.map((r) => editRoute === r.id
                 ? <RouteForm key={String(r.id)} route={r} pages={pages} lib={lib} onCancel={() => setEditRoute(null)}
@@ -144,25 +154,27 @@ export function PagesPage() {
                   </button>)}
               {editRoute === "new" ? <RouteForm pages={pages} lib={lib} taken={taken} from={pid} onCancel={() => setEditRoute(null)}
                 onSave={async (n) => { const p = await save("routes", null, n); if (p) setText(p); else setEditRoute(null); }} />
-                : <button type="button" className={w.btn} style={{ alignSelf: "flex-start", minHeight: 32 }} disabled={pages.length < 2} onClick={() => setEditRoute("new")}>＋ 路线</button>}
+                : <button type="button" className={w.btn} style={{ alignSelf: "flex-start" }} disabled={pages.length < 2} onClick={() => setEditRoute("new")}><Icon name="plus" size={18} />路线</button>}
             </div>}
-          </div>
+          </section>
           <div className={st.head}>
-            <b>判定</b>
+            <h3>在样本上试</h3>
             <span className={w.muted}>{table ? `${table.by === "server" ? "服务器判" : "手机判"} · ${table.total} 张 · ${Math.max(1, Math.round(table.ms / 1000))} 秒` : device ? "服务器判，判不了的让手机判" : "服务器判"}</span>
             <span className={st.grow} />
             {info && info.conflicts > 0 && <Pill tone="bad">冲突 {info.conflicts}</Pill>}
-            {info && <Pill tone={info.misses ? "warn" : ""}>漏判 {info.misses}</Pill>}
-            {unknownCols.length > 0 && !busy && <button type="button" className={w.btn} style={{ minHeight: 32 }} disabled={!device}
+            {info && info.misses > 0 && <Pill tone="warn">漏判 {info.misses}</Pill>}
+            {unknownCols.length > 0 && !busy && <button type="button" className={w.btn} disabled={!device}
               title={device ? undefined : "当前手机不在线"} onClick={() => void run(unknownCols.map((c) => ({ ...c, serverId: null })), true, "pages")}>让手机判这些</button>}
           </div>
+          <button type="button" className={`${w.btn} ${editing ? "" : w.primary}`} disabled={busy || !samples.length || !pages.length} onClick={() => void run(columns, false, "pages")}>
+            {busy && table ? `判定中 ${table.rows.filter((r) => typeof r.cells === "string" || Object.keys(r.cells).length).length}/${samples.length}…` : busy ? "判定中…" : `在 ${samples.length} 张样本上试`}</button>
           {table ? <>
             <Matrix rows={relevant} cols={[pid, ...others].map((id) => [id, nameOf(id)])} bad={(sample, col) => analysis.conflictRows.get(sample)?.includes(col) ?? false} />
             <div className={st.foot}>
               <span className={`${w.muted} ${st.grow}`}>{verdictLine(pid, nameOf, analysis, relevant)}</span>
               <button type="button" className={st.linkish} onClick={() => setAllRows(!allRows)}>{allRows ? "只看相关" : `全部 ${table.rows.length} 张`}</button>
             </div>
-          </> : <div className={`${w.card} ${w.empty}`}>{samples.length ? "还没判" : "还没有样本"}</div>}
+          </> : !samples.length && <span className={w.muted}>还没有样本</span>}
         </>
       );
     }
@@ -173,13 +185,13 @@ export function PagesPage() {
         <>
           <div className={st.head}>
             <h2 className={st.title}>{current.name}</h2>
-            <button type="button" className={w.btn} onClick={() => setEditing(editing === id ? null : id)}>改</button>
+            <IconButton icon="edit" label="改" look="sunken" aria-pressed={editing === id} onClick={() => setEditing(editing === id ? null : id)} />
           </div>
           {editing === id && <InterruptionForm key={id} page={page} lib={lib} known={known} onCancel={() => setEditing(null)}
             onSave={async (n) => { const p = await save("interruptions", id, n); if (p) setText(p); else setEditing(null); }}
             onDelete={async () => { const p = await save("interruptions", id, null); if (p) setText(p); else { setEditing(null); setPick(null); } }} />}
-          <div className={`${w.card} ${st.facts}`}>
-            <div className={st.fact}><span className={st.k}>认法</span><span className={`${st.mono} ${st.grow}`}>{recognitionLine(page.state, known)}</span></div>
+          <section className={st.block}><h3>怎么认</h3><Ways state={page.state} known={known} /></section>
+          <div className={st.facts}>
             <div className={st.fact}><span className={st.k}>处理</span><span className={st.grow}>{describeInterruption(page, known, lib).split(" · ").slice(1).join(" · ")}</span></div>
             <div className={st.fact}><span className={st.k}>次数</span><span className={st.grow}>最多 {typeof page.maximum === "number" ? page.maximum : 3} 次</span></div>
           </div>
@@ -197,19 +209,19 @@ export function PagesPage() {
     return (
       <>
         <div className={st.head}><h2 className={st.title}>{current.name}</h2><span className={w.muted}>{entry.where}</span></div>
-        <div className={`${w.card} ${st.facts}`}>
+        <div className={st.facts}>
           {str(entry.state.base) && <div className={st.fact}><span className={st.k}>基于</span><span className={st.grow}>{str(entry.state.base)}</span></div>}
           {conditionsOf(entry.state).map(([kind, tone, label], i) => <div key={i} className={st.fact}><span className={st.tag} data-tone={tone}>{kind}</span><span className={`${st.mono} ${st.grow}`}>{label}</span></div>)}
           <div className={st.fact}><span className={st.k}>用处</span><span className={st.grow}>{using.length} 个等页面</span></div>
         </div>
         {wait && <>
           <div className={st.head}>
-            <b>判定</b>
+            <h3>在样本上试</h3>
             <select className={st.select} value={wait.key} disabled={busy} onChange={(e) => { pass.current++; setWaitKey(e.target.value); setWaitTable(null); }}>
               {using.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
             </select>
             <span className={st.grow} />
-            <button type="button" className={`${w.btn} ${w.primary}`} disabled={busy || !samples.length} onClick={() => void run(cols, false, "wait")}>{busy ? "判定中…" : `在 ${samples.length} 张样本上判`}</button>
+            <button type="button" className={`${w.btn} ${w.primary}`} disabled={busy || !samples.length} onClick={() => void run(cols, false, "wait")}>{busy ? "判定中…" : `在 ${samples.length} 张样本上试`}</button>
           </div>
           {shown && <Matrix rows={shown.rows} cols={cols.map((c) => [c.id, c.id])} bad={(sample) => {
             const r = shown.rows.find((x) => x.sample === sample); return !!r && typeof r.cells !== "string" && Object.values(r.cells).filter((c) => c.holds).length > 1; }} verdict />}
@@ -220,27 +232,40 @@ export function PagesPage() {
 
   return (
     <div className={st.page}>
-      <GameCard samples={samples} />
+      <div className={w.homeHead}><h1 className={w.h1Small}>界面库</h1>
+        <div role="tablist" aria-label="看哪些" className={st.segs}><button type="button" role="tab" aria-selected="true">页面</button>
+          <button type="button" role="tab" aria-selected="false" onClick={() => navigate(elementPath({}))}>元素</button></div></div>
+      <GameCard samples={samples} pages={pages.length} elements={uiLib.elements.size} />
       {text && <div className={w.message} role="status">{text}</div>}
+      <div className={st.bar}><SegmentTabs label="种类" value={tab} onChange={(t) => { setTab(t); setPick(null); }}
+        items={[["pages", `页面 ${count.pages}`], ["interruptions", `干扰页 ${count.interruptions}`], ["states", `状态 ${count.states}`]]} />
+        {tab !== "states" && <button type="button" className={`${w.btn} ${w.raised}`} onClick={() => { setEditing("new"); show(); }}><Icon name="plus" size={18} />{tab === "pages" ? "页面" : "干扰页"}</button>}</div>
       <div className={st.layout}>
-        <nav aria-label="页面" className={st.list}>
-          <SegmentTabs label="种类" value={tab} onChange={(t) => { setTab(t); setPick(null); }}
-            items={[["pages", `页面 ${count.pages}`], ["interruptions", `干扰页 ${count.interruptions}`], ["states", `状态 ${count.states}`]]} />
-          <div className={`${w.card} ${st.rows}`}>
-            {listItems.map((x) => (
-              <button key={x.id} type="button" className={st.item} aria-current={x.id === current?.id && editing !== "new" ? "true" : undefined}
-                style={x.indent ? { paddingLeft: 22 } : undefined} onClick={() => { setPick(x.id); setEditing(null); }}>
-                <span className={st.grow}>{x.name}</span>{x.aside}
-              </button>
-            ))}
-            {!listItems.length && <div className={w.empty}>没有</div>}
-          </div>
-          {tab !== "states" && <button type="button" className={`${w.btn} ${g.hit}`} onClick={() => setEditing("new")}>{tab === "pages" ? "新建页面" : "新建干扰页"}</button>}
+        <nav aria-label="界面库里的内容" className={st.list} data-kind={tab}>
+          {listItems.map((x) => (
+            <button key={x.id} type="button" className={st.item} aria-current={x.id === current?.id && editing !== "new" ? "true" : undefined}
+              style={x.indent ? { marginLeft: 16 } : undefined} onClick={() => choose(x.id)}>
+              {tab === "pages" ? <span className={st.thumb}>{x.shot ? <img src={dev.sampleImage(x.shot.id)} alt="" loading="lazy" /> : <Icon name="map" size={24} />}</span> : <Tile icon={tab === "states" ? "eye" : "x"} hue={tab === "states" ? 5 : 2} />}
+              <span className={st.itemText}><b>{x.name}</b><span>{tab === "pages" && !x.shot ? <><Dot tone="none" />没样本 · </> : null}{x.sub}</span></span>{x.aside}
+            </button>
+          ))}
+          {!listItems.length && <div className={w.empty}>没有</div>}
         </nav>
-        <section className={st.main} aria-label={current?.name ?? "页面"}>{right}</section>
+        <section ref={detail} className={`${w.card} ${st.main}`} aria-label={current?.name ?? "页面"}>{right}</section>
       </div>
     </div>
   );
+}
+
+/** A page's recognition, one condition a row. */
+function Ways({ state, known }: { state: Json | undefined; known: Obj[] }) {
+  const id = typeof state === "string" ? state : isObj(state) ? str(state.state) : undefined;
+  const base = id ? known.find((x) => x.id === id) : undefined;
+  const rows = [...(base ? conditionsOf(base) : []), ...(isObj(state) ? conditionsOf(state) : [])];
+  if (!rows.length) return <span className={w.muted}>{recognitionLine(state, known)}</span>;
+  return <div className={st.ways}>{rows.map(([kind, tone, label], i) => { const word = label.slice(0, 1); return <span key={i} className={st.way}>
+    <Tile icon={word === "字" ? "text" : word === "图" ? "image" : "drop"} hue={word === "字" ? 1 : word === "图" ? 4 : 5} /><span className={st.grow}>{tone === "not" ? `${kind} ` : ""}{label.replace(/^(字|图 |色 )/, "")}</span>
+    <span className={w.muted}>{word === "字" ? "文字" : word === "图" ? "图" : "取色"}</span></span>; })}</div>;
 }
 
 /** Whether a sample is named for [page] (its name contains the page's): what a page should be judged to be. */
@@ -286,7 +311,7 @@ function verdictLine(pid: string, nameOf: (id: string) => string, a: Analysis, r
   const miss = rows.find((r) => a.missRows.get(r.sample)?.includes(pid));
   if (miss) return `「${miss.name}」没认成 ${nameOf(pid)} → 看格子悬停的原因，改认法`;
   const unknown = rows.find((r) => typeof r.cells !== "string" && r.cells[pid]?.unknown);
-  if (unknown && typeof unknown.cells !== "string") return `服务器判不了：${unknown.cells[pid]?.why ?? "用到了模板"} → 让手机判`;
+  if (unknown && typeof unknown.cells !== "string") return `服务器判不了：${unknown.cells[pid]?.why ?? "用到了图"} → 让手机判`;
   return rows.some((r) => typeof r.cells !== "string" && r.cells[pid]?.holds) ? "只在该认的样本上成立" : "没有样本认成它";
 }
 

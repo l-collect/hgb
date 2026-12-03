@@ -1,27 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Card, Chips, Empty, join, Message, SegmentTabs } from "../../../components/ui";
+import { Button, Card, join, Message, SegmentTabs, ui } from "../../../components/ui";
+import { Blank, Hero, Skeleton, Tile } from "../../dev/kit";
 import { navigate, useQuery } from "../../../router";
 import { admin, type Tier, type UserDetail, type UserFilter, type UserPage } from "../api";
 import { failure } from "../failure";
 import { dateInput, day, endOfDay, expiry, MAX_DAYS, since, time, who } from "../format";
-import { NextIcon, UserIcon } from "../icons";
-import { Pager, Search, TabsRow, Title } from "./parts";
+import { Pager, Search, Title } from "./parts";
 import s from "./pages.module.css";
 
-/** 用户: tier tabs and search, the table, and the chosen person's detail on the right (?user=). */
+/** 用户: how many are Pro on the gradient card with the tiers, the people, and the chosen person's detail on the right (?user=). */
 export function UsersPage({ me }: { me: string }) {
   const [filter, setFilter] = useState<UserFilter>({ tier: "all", q: "" });
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<UserPage | null>(null);
   const [error, setError] = useState("");
   const chosen = useQuery().get("user");
-  // Narrow, the detail sits under the list: a row tapped there brings it into view (at once when motion is reduced).
+  // Medium and narrow, the detail sits under the list: a row tapped there brings it into view (at once when motion is reduced).
   const side = useRef<HTMLDivElement>(null);
   const tapped = useRef(false);
   useEffect(() => {
     if (!chosen || !tapped.current) return;
     tapped.current = false;
-    if (!matchMedia("(max-width: 599px)").matches) return;
+    if (!matchMedia("(max-width: 1023px)").matches) return;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     side.current?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
   }, [chosen]);
@@ -41,55 +41,31 @@ export function UsersPage({ me }: { me: string }) {
   return (
     <>
       <Title>用户</Title>
-      <div className={s.filters}>
-        <TabsRow>
-          <SegmentTabs label="档位" value={filter.tier} onChange={(tier) => change({ tier })}
-            items={[["all", `全部 ${counts?.all ?? ""}`], ["pro", `${PRO} ${counts?.pro ?? ""}`], ["free", `${FREE} ${counts?.free ?? ""}`]]} />
-        </TabsRow>
-        <span className={s.spacer} />
-        <Search value={filter.q} onChange={search} placeholder="搜邮箱、GitHub" />
-      </div>
+      <Hero look={2} aria-label="档位" className={s.hero}>
+        <span className={s.heroMain}><span>{PRO}</span><span className={s.heroBig}><b>{counts?.pro ?? "—"}</b>/ {counts?.all ?? "—"} 人</span>
+          <span className={s.heroBar}><span style={{ width: `${counts?.all ? counts.pro / counts.all * 100 : 0}%` }} /></span></span>
+        <div className={s.heroSeg}><SegmentTabs label="按档位看" value={filter.tier} onChange={(tier) => change({ tier })} items={[["all", `全部 ${counts?.all ?? ""}`], ["pro", `${PRO} ${counts?.pro ?? ""}`], ["free", `${FREE} ${counts?.free ?? ""}`]]} /></div>
+      </Hero>
+      <div className={s.filters}><Search value={filter.q} onChange={search} placeholder="搜邮箱、GitHub" /></div>
       <Message text={error} />
       <div className={s.split}>
         <div className={s.splitMain}>
-          <Card flush>
-            <div className={s.tableWrap}><table className={join(s.table, s.users)}>
-              <colgroup><col /><col style={{ width: 104 }} /><col style={{ width: 72 }} /><col style={{ width: 52 }} /><col style={{ width: 60 }} /><col style={{ width: 52 }} /><col style={{ width: 72 }} /></colgroup>
-              <thead><tr><th>账号</th><th>档位</th><th>到期</th><th>设备</th><th>游戏号</th><th>计划</th><th>注册</th></tr></thead>
-              <tbody>
-                {page?.items.map((user) => (
-                  <tr key={user.id} className={join(s.pickRow, user.id === chosen && s.picked)}
-                    onClick={() => navigate(`/admin/users?user=${encodeURIComponent(user.id)}`, { replace: true })}>
-                    <td>
-                      <button type="button" className={s.rowButton} aria-current={user.id === chosen ? "true" : undefined}>{user.email ?? (user.githubLogin ? `gh:${user.githubLogin}` : "—")}</button>
-                      {user.email && user.githubLogin && <span className={s.sub}>gh:{user.githubLogin}</span>}
-                    </td>
-                    <td><TierPill tier={user.tier} /></td>
-                    <td className={join(s.mono, s.muted)}>{expiry(user)}</td>
-                    <td>{user.devices}</td><td>{user.accounts}</td><td>{user.plans}</td>
-                    <td className={join(s.mono, s.muted)}>{day(user.createdAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table></div>
-            {/* Narrow: a row per person, their tier, expiry and devices under the name; tapping one shows them below. */}
-            <div className={s.rows}>
-              {page?.items.map((user) => (
-                <button key={user.id} type="button" className={join(s.row, user.id === chosen && s.rowOn)} aria-current={user.id === chosen ? "true" : undefined}
-                  onClick={() => { tapped.current = true; navigate(`/admin/users?user=${encodeURIComponent(user.id)}`, { replace: true }); }}>
-                  <span className={s.tile}><UserIcon /></span>
-                  <span className={s.rowText}><span className={s.rowName}>{who(user)}</span>
-                    <span className={s.sub}>{user.tier === "PRO" ? `${PRO} · ${user.proExpiresAt == null ? "永久" : `到期 ${expiry(user)}`}` : FREE} · {user.devices} 台设备</span></span>
-                  <span className={s.muted}><NextIcon /></span>
-                </button>
-              ))}
-            </div>
-            {page && page.items.length === 0 && <Empty>没有用户</Empty>}
-            {!page && !error && <Empty>读取中…</Empty>}
-          </Card>
+          {!page && !error && <Skeleton rows={6} />}
+          {page && page.items.length === 0 && <Blank icon="user" title="没有用户" />}
+          {page && page.items.length > 0 && <Card className={s.list}>
+            {page.items.map((user) => (
+              <button key={user.id} type="button" className={join(s.row, user.id === chosen && s.rowOn)} aria-current={user.id === chosen ? "true" : undefined}
+                onClick={() => { tapped.current = true; navigate(`/admin/users?user=${encodeURIComponent(user.id)}`, { replace: true }); }}>
+                <Face user={user} />
+                <span className={s.rowText}><span className={s.rowName}>{who(user)}</span>
+                  <span className={s.sub}>{[user.email && user.githubLogin ? `gh:${user.githubLogin}` : "", `${user.devices} 台设备`, `${user.accounts} 个号`, `${user.plans} 个计划`, `${day(user.createdAt)} 注册`].filter(Boolean).join(" · ")}</span></span>
+                <TierPill tier={user.tier} until={user.tier === "PRO" ? user.proExpiresAt == null ? "永久" : expiry(user) : ""} />
+              </button>
+            ))}
+          </Card>}
           {page && <Pager offset={offset} total={page.total} onChange={setOffset} />}
         </div>
-        <div ref={side} className={s.side}>{chosen ? <Detail key={chosen} id={chosen} self={chosen === me} onSaved={() => void load()} /> : <Card><Empty>点一行看详情</Empty></Card>}</div>
+        <div ref={side} className={s.side}>{chosen ? <Detail key={chosen} id={chosen} self={chosen === me} onSaved={() => void load()} /> : <Blank icon="user" title="点一个人看详情" />}</div>
       </div>
     </>
   );
@@ -97,7 +73,12 @@ export function UsersPage({ me }: { me: string }) {
 
 /** The two tiers, named the same in the tabs, the table and the detail. */
 const PRO = "Cloud Pro"; const FREE = "免费";
-const TierPill = ({ tier }: { tier: Tier }) => <span className={join(s.tier, tier === "PRO" && s.tierPro)}>{tier === "PRO" ? PRO : FREE}</span>;
+const TierPill = ({ tier, until }: { tier: Tier; until?: string }) => <span className={s.tierBox}><span className={join(s.tier, tier === "PRO" && s.tierPro)}>{tier === "PRO" ? PRO : FREE}</span>{until && <span className={s.sub}>{until}</span>}</span>;
+/** The first letter on the person's own light color. */
+function Face({ user, size = 44 }: { user: { id: string; email: string | null; githubLogin: string | null }; size?: number }) {
+  const hue = [...user.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 5 + 1;
+  return <span aria-hidden="true" className={join(s.face, ui[`k${hue}`])} style={{ width: size, height: size }}>{(user.email ?? user.githubLogin ?? "?").slice(0, 1).toUpperCase()}</span>;
+}
 
 /** One person: change their tier by hand (免费 / Pro, 永久 or until a day), then their redeems and changes, newest first. */
 function Detail({ id, self, onSaved }: { id: string; self: boolean; onSaved: () => void }) {
@@ -124,27 +105,27 @@ function Detail({ id, self, onSaved }: { id: string; self: boolean; onSaved: () 
     } catch (e) { setError(failure(e)); } finally { setBusy(false); }
   };
 
-  if (!user) return <Card>{error ? <Message text={error} /> : <Empty>读取中…</Empty>}</Card>;
+  if (!user) return <Card>{error ? <Message text={error} /> : <Skeleton rows={4} />}</Card>;
+  const changed = tier !== user.tier || tier === "PRO" && (forever === "until" ? user.proExpiresAt == null || until !== dateInput(user.proExpiresAt) : user.proExpiresAt != null);
   return (
-    <Card flush>
-      <div className={s.detailHead}><b>{who(user)}</b><span>注册 {day(user.createdAt)} · 最近活跃 {since(user.lastSeenAt)}</span></div>
-      <div className={s.detailBody}>
-        <div className={s.group}><span className={s.label}>档位</span>
-          <Chips label="档位" value={tier} onChange={setTier} disabled={self} items={[["FREE", FREE], ["PRO", PRO]]} /></div>
-        <div className={s.group}><span className={s.label}>到期</span>
-          <Chips label="到期" value={forever} onChange={setForever} disabled={self || tier !== "PRO"} items={[["forever", "永久"], ["until", "指定日期"]]} />
-          {tier === "PRO" && forever === "until" && <input type="date" aria-label="到期日" className={s.input} value={until} disabled={self} min={dateInput(Date.now())} max={dateInput(Date.now() + MAX_DAYS * 86400000)} onChange={(e) => setUntil(e.target.value)} />}</div>
-        {/* Saving one's own tier is refused by the server too; the button says why instead of a line under it. */}
-        {/* One's own tier: the button stays focusable so a screen reader still hears why it does nothing. */}
-        <div><Button variant="primary" className={self ? s.inert : undefined} aria-disabled={self || undefined} onClick={self ? undefined : save}
-          disabled={busy || (tier === "PRO" && forever === "until" && !until)}>{self ? "不能改自己" : "保存"}</Button></div>
-        <Message text={error || saved} ok={!error} />
-      </div>
-      <div className={s.historyHead}>兑换与改动</div>
-      {user.history.length === 0 && <Empty>还没有记录</Empty>}
-      {user.history.map((entry, i) => (
-        <div key={i} className={s.historyRow}><span>{entry.text}</span><span className={join(s.mono, s.muted)}>{time(entry.at)}</span></div>
-      ))}
+    <Card className={s.detail}>
+      <div className={s.detailHead}><Face user={user} size={56} /><span><b>{who(user)}</b><span>注册 {day(user.createdAt)} · 最近活跃 {since(user.lastSeenAt)}</span></span></div>
+      <div className={s.nums}>{([["设备", user.devices], ["游戏号", user.accounts], ["计划", user.plans]] as const).map(([t, n]) => <span key={t}><b>{n}</b>{t}</span>)}</div>
+      <fieldset className={s.fields} disabled={self}>
+        <legend className="visually-hidden">改档位</legend>
+        <SegmentTabs label="档位" value={tier} onChange={setTier} items={[["FREE", FREE], ["PRO", PRO]]} />
+        {tier === "PRO" && <SegmentTabs label="到期" value={forever} onChange={setForever} items={[["forever", "永久"], ["until", "指定日期"]]} />}
+        {tier === "PRO" && forever === "until" && <label className={s.dateField}>到期日<input type="date" className={s.input} value={until} min={dateInput(Date.now())} max={dateInput(Date.now() + MAX_DAYS * 86400000)} onChange={(e) => setUntil(e.target.value)} /></label>}
+      </fieldset>
+      {/* One's own tier (refused by the server too): the button stays focusable so a screen reader still hears why it does nothing. */}
+      <Button variant="primary" className={join(ui.large, self && s.inert)} aria-disabled={self || undefined} onClick={self ? undefined : save}
+        disabled={busy || !self && !changed || (tier === "PRO" && forever === "until" && !until)}>{self ? "不能改自己" : busy ? "保存中…" : "保存"}</Button>
+      <Message text={error || saved} ok={!error} />
+      <section className={s.history} aria-label="兑换与改动"><b>兑换与改动</b>
+        {user.history.length === 0 && <span className={s.muted}>还没有记录</span>}
+        {user.history.map((entry, i) => (
+          <div key={i} className={s.historyRow}><Tile icon={entry.kind === "redeem" ? "ticket" : "edit"} hue={entry.kind === "redeem" ? 1 : 4} size={36} /><span>{entry.text}</span><span className={s.sub}>{time(entry.at)}</span></div>
+        ))}</section>
     </Card>
   );
 }

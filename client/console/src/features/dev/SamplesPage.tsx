@@ -3,6 +3,8 @@ import { halfInside, textMatches } from "./textMatch";
 import { ask } from "../../components/Confirm";
 import { SegmentTabs, Stepper, ui } from "../../components/ui";
 import { navigate, useQuery } from "../../router";
+import { elementPath } from "./element/path";
+import { Blank, Icon, IconButton, Skeleton, Tile } from "./kit";
 import { DriftGuide, parseDrift, type DriftFocus } from "./DriftGuide";
 import { dev, follow, type Sample, type Template } from "./api";
 import { failure, useDev } from "./context";
@@ -19,7 +21,7 @@ import m from "./Samples.module.css";
 
 type Kind = "samples" | "templates" | "colors";
 type Tool = "region" | "template" | "color" | "offset" | "private";
-const TOOLS: [Tool, string][] = [["region", "框区域"], ["template", "裁模板"], ["color", "取色"], ["offset", "量偏移"], ["private", "打码"]];
+const TOOLS: [Tool, string][] = [["region", "框区域"], ["template", "裁图"], ["color", "取色"], ["offset", "量偏移"], ["private", "打码"]];
 const overlaps = (a: number[], b: number[]) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 type Verdict = { id: string; name: string; hit: boolean | null; worst?: number | null };
 /** 素材: samples, templates and colour sets; on a sample the tools make a condition, checked on every sample, then 插到 the line. */
@@ -88,16 +90,16 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
     try {
       const run = await dev.startRun({ kind: "sample", target: game, device: phone.id, name: "样本" });
       const done = await follow(run.id, () => {});
-      if (done.state === "FINISHED") { await load(); setText(["已采到一张", true]); } else setText([done.detail || "没采到", false]);
+      if (done.state === "FINISHED") { await load(); setKind("samples"); setText(["已采到一张", true]); } else setText([done.detail || "没采到", false]);
     } catch (error) { setText([failure(error), false]); }
     setBusy(null);
   };
   const upload = async (file: File) => {
     setText(null);
     let made: Sample;
-    try { made = await dev.uploadSample(game, file); await load(); open(made.id); }
+    try { made = await dev.uploadSample(game, file); await load(); setKind("samples"); open(made.id); }
     catch (error) { setText([failure(error), false]); return; }
-    if (!me?.serverRecognizer) { setText(["已上传 · 识别后才能裁模板", true]); return; }
+    if (!me?.serverRecognizer) { setText(["已上传 · 识别后才能裁图", true]); return; }
     setBusy("read"); setText(["识别中…", true]);
     try { const read = await dev.recognizeSample(made.id); await load(); setText([`已上传 · 读到 ${read.texts.length} 处字`, true]); }
     catch (error) { setText([`识别没成：${failure(error)}`, false]); }
@@ -125,10 +127,10 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
       const old = resources(body).find((r) => r.id === t.id);
       return [old ? { op: "put", path: `resources:${t.id}`, expect: await nodeDigest(old), value: entry } : { op: "insert", path: "", field: "resources", value: entry }];
     });
-    setText(problem ? [problem, false] : [`已存模板 ${t.id}`, true]);
+    setText(problem ? [problem, false] : [`已存 ${t.id}`, true]);
   };
   const deleteTemplate = async (t: Template) => {
-    if (!await ask({ title: `删除模板 ${t.id}？`, ok: "删除", danger: true })) return;
+    if (!await ask({ title: `删除 ${t.id}？`, ok: "删除", danger: true })) return;
     try {
       await dev.deleteTemplate(game, t.id);
       const problem = await apply(async (body) => {
@@ -154,30 +156,33 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
     return problem ?? (missing ? "草稿里没有这个游戏" : null);
   };
 
+  const top = <>
+    <div className={w.homeHead}><h1 className={w.h1Small}>素材</h1>
+      <label className={`${w.btn} ${w.raised} ${m.upload}`}><Icon name="upload" size={18} />上传<input type="file" accept="image/*" aria-label="上传一张图" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} /></label>
+      <button type="button" className={`${w.btn} ${kind === "samples" && rect ? w.raised : w.primary}`} disabled={!!busy} onClick={takeOne}><Icon name="phone" size={18} />{busy === "sample" ? "等手机…" : "手机采一张"}</button></div>
+    <div role="group" aria-label="素材种类" className={m.kinds}>
+      {([["samples", "样本", list?.length ?? 0, "image", 1], ["templates", "图", templates.length, "frame", 4], ["colors", "取色", Object.keys(colorSets).length, "drop", 5]] as const).map(([k, name, n, icon, hue]) =>
+        <button key={k} type="button" aria-pressed={kind === k} className={`${m.kind} ${ui[`k${hue}`]}`} onClick={() => setKind(k)}><Tile icon={icon} hue={hue} on /><span><b>{n}</b>{name}</span></button>)}
+    </div>
+  </>;
   const left = (
     <nav aria-label="素材" className={m.list}>
-      <SegmentTabs label="素材种类" value={kind} onChange={setKind}
-        items={[["samples", `样本 ${list?.length ?? 0}`], ["templates", `模板 ${templates.length}`], ["colors", `取色组 ${Object.keys(colorSets).length}`]]} />
-      {kind === "samples" && <div className={m.buttons}>
-        <button type="button" className={`${w.btn} ${w.primary}`} disabled={!!busy} onClick={takeOne}>{busy === "sample" ? "等手机…" : "手机采一张"}</button>
-        <label className={w.btn}>上传<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} /></label>
-      </div>}
-      <div className={`${w.card} ${m.rows}`}>
+      <div className={m.rows} data-kind={kind}>
         {kind === "samples" && (list?.length ? list.map((x) => (
           <button key={x.id} type="button" className={m.item} aria-current={x.id === sample?.id ? "true" : undefined} data-hit={lit.has(x.id) || undefined} onClick={() => open(x.id)}>
             <img className={m.thumb} src={dev.sampleImage(x.id)} alt="" loading="lazy" decoding="async" />
             <span className={m.grow}><b className={m.name}>{x.name}</b><span className={w.muted}>{clock(x.createdAt)} · {x.device || "手机"}</span></span>
-          </button>)) : <div className={w.empty}>{list ? "还没有样本" : "加载中…"}</div>)}
+          </button>)) : null)}
         {kind === "templates" && (templates.length ? templates.map((t) => (
           <button key={t.id} type="button" className={m.item} aria-current={t.id === (pickedTemplate ?? templates[0]?.id) ? "true" : undefined} data-hit={focus?.template === t.id || undefined} onClick={() => setPickedTemplate(t.id)}>
             <img className={m.tplThumb} src={dev.templateImage(game, t.id)} alt="" loading="lazy" />
-            <span className={m.grow}><b className={m.name}>{t.id}</b><span className={w.muted}>{t.width}×{t.height}{inDraft(t) ? "" : " · 不在草稿"}</span></span>
-          </button>)) : <div className={w.empty}>还没有模板</div>)}
+            <span className={m.grow}><b className={m.name}>{t.id}</b><span className={w.muted}>{t.width}×{t.height}{inDraft(t) ? "" : " · 没用上"}</span></span>
+          </button>)) : null)}
         {kind === "colors" && (Object.keys(colorSets).length ? Object.entries(colorSets).map(([name, pts]) => (
           <button key={name} type="button" className={m.item} aria-current={name === (pickedSet ?? Object.keys(colorSets)[0]) ? "true" : undefined} onClick={() => setPickedSet(name)}>
             <span className={m.swatches}>{pts.slice(0, 4).map((p, i) => <span key={i} className={m.swatch} style={{ background: `#${p.split("#")[1] ?? "000"}` }} />)}</span>
             <span className={m.grow}><b className={m.name}>{name}</b><span className={w.muted}>{pts.length} 点</span></span>
-          </button>)) : <div className={w.empty}>还没有取色组</div>)}
+          </button>)) : null)}
       </div>
     </nav>
   );
@@ -188,8 +193,8 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
     const t = templates.find((x) => x.id === pickedTemplate) ?? templates[0];
     const from = t?.sample ? list?.find((x) => x.id === t.sample) : undefined;
     return (
-      <div className={m.layout}>{left}
-        <section className={m.main} aria-label="模板">
+      <div className={m.page}>{top}<div className={m.layout}>{left}
+        <section className={m.main} aria-label="图">
           {message}
           {t ? <>
             <div className={m.nameRow}><b className={m.title}>{t.id}</b><span className={w.muted}>{t.width}×{t.height} · {t.bytes} 字节{from ? ` · 裁自 ${from.name}` : ""}</span></div>
@@ -198,11 +203,11 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
                 <div className={m.box} data-kind="template" style={pct(t.rect, from)}><span>{t.id}</span></div></div>
                 : <img className={m.bigTpl} src={dev.templateImage(game, t.id)} alt={t.id} />}
             </div>
-          </> : <div className={`${w.card} ${w.empty}`}>还没有模板 · 在样本上用「裁模板」</div>}
+          </> : <Blank icon="frame" title="还没有图" />}
         </section>
-        <aside className={m.aside} aria-label="模板操作">
+        <aside className={m.aside} aria-label="图的操作">
           {t && <div className={`${w.card} ${m.panel}`}>
-            <h2 className={m.h2}>模板</h2>
+            <h2 className={m.h2}>图</h2>
             <img className={m.made} src={dev.templateImage(game, t.id)} alt="" />
             {t.sameAs.length > 0 && <div className={w.muted}>同图：{t.sameAs.join("、")}</div>}
             <div className={m.actions}>
@@ -211,13 +216,13 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
             </div>
           </div>}
         </aside>
-      </div>
+      </div></div>
     );
   }
   if (kind === "colors") {
     const name = pickedSet && colorSets[pickedSet] ? pickedSet : Object.keys(colorSets)[0];
     return (
-      <div className={m.layout}>{left}
+      <div className={m.page}>{top}<div className={m.layout}>{left}
         <section className={m.main} aria-label="取色组">
           {message}
           {name ? <ColorSetView key={name} name={name} points={colorSets[name]} used={setUses(draft?.body ?? {}, game, name)}
@@ -236,15 +241,17 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
               if (!problem) setPickedSet(null);
               return problem;
             }} />
-            : <div className={`${w.card} ${w.empty}`}>还没有取色组 · 在样本上用「取色」后「存为组」</div>}
+            : <Blank icon="drop" title="还没有取色组" />}
         </section>
-      </div>
+      </div></div>
     );
   }
 
-  if (!list) return <div className={m.layout}>{left}<div className={w.empty}>正在加载…</div></div>;
-  if (!sample) return <div className={m.layout}>{left}<section className={m.main}>{message}<div className={`${w.card} ${w.empty}`}>还没有样本 · 手机采一张或上传</div></section></div>;
+  if (!list) return <div className={m.page}>{top}{text && !text[1] ? <Blank icon="image" title={text[0]}><button type="button" className={`${w.btn} ${w.raised}`} onClick={() => { setText(null); void load(); }}>再试一次</button></Blank> : <Skeleton rows={6} />}</div>;
+  if (!sample) return <div className={m.page}>{top}<div className={m.layout}>{left}<section className={m.main}>{message}<Blank icon="image" title="还没有样本" /></section></div></div>;
 
+  /** The library's page a sample is named for, to frame its element in. */
+  const pageOf = (name: string) => [...new Set([...lib.elements.keys()].map((n) => n.split(".")[0]))].find((x) => name.includes(x));
   const scale = () => (box.current?.clientWidth ?? sample.width) / sample.width;
   const at = (event: PointerEvent<HTMLDivElement>): [number, number] => {
     const r = box.current!.getBoundingClientRect();
@@ -288,11 +295,11 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
           <h2 className={m.h2}>取色</h2>
           {picks.length ? picks.map((p, i) => <div key={i} className={m.text}><span className={m.swatch} style={{ background: `#${p.hex}` }} />
             <span className={`${m.grow} ${m.mono}`}>{p.x},{p.y}</span>
-            <button type="button" className={m.x} aria-label="去掉这个点" onClick={() => setPicks(picks.filter((_, k) => k !== i))}>✕</button></div>)
+            <IconButton icon="x" size={16} label="去掉这个点" onClick={() => setPicks(picks.filter((_, k) => k !== i))} /></div>)
             : <div className={w.muted}>点 3–6 个颜色稳的点</div>}
           <div className={m.line}><span className={m.grow}>容差</span><Stepper small label="容差" value={tolerance} min={0} max={255} onChange={(v) => setTolerance(v ?? 0)} /></div>
           {picks.length > 0 && <>
-            <button type="button" className={w.btn} disabled={busy === "verify"} onClick={verify}>{busy === "verify" ? "验证中…" : `在 ${list.length} 张样本上验`}</button>
+            <button type="button" className={w.btn} disabled={busy === "verify"} onClick={verify}>{busy === "verify" ? "在试…" : `在 ${list.length} 张样本上试`}</button>
             {verdict}
             <button type="button" className={w.btn} onClick={() => copy(colorElement(picks, tolerance, size))}>复制成元素</button>
             {draft && <div className={m.actions}>
@@ -319,7 +326,7 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
     }
     if (!rect) return <div className={`${w.card} ${m.panel}`}><h2 className={m.h2}>{TOOLS.find(([k]) => k === tool)?.[1]}</h2><div className={w.muted}>在图上拖一个框</div></div>;
     if (tool === "private") return (
-      <div className={`${w.card} ${m.panel}`}><h2 className={m.h2}>打码</h2><div className={m.mono}>[{rect.join(", ")}]</div><div className={w.muted}>这块不进任何模板</div>
+      <div className={`${w.card} ${m.panel}`}><h2 className={m.h2}>打码</h2><div className={m.mono}>[{rect.join(", ")}]</div><div className={w.muted}>这块不进任何图</div>
         <button type="button" className={`${w.btn} ${w.primary}`} onClick={markPrivate}>打码</button></div>
     );
     if (tool === "region") {
@@ -327,12 +334,12 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
         <div className={`${w.card} ${m.panel}`}>
           <h2 className={m.h2}>框区域</h2>
           <div className={w.muted}>{inside.length ? `读到「${inside.join("」「")}」` : sample.recognized ? "框里没字" : "还没识别"}</div>
-          <button type="button" className={w.btn} disabled={busy === "verify"} onClick={verify}>{busy === "verify" ? "验证中…" : `在 ${list.length} 张样本上验`}</button>
+          <button type="button" className={w.btn} disabled={busy === "verify"} onClick={verify}>{busy === "verify" ? "在试…" : `在 ${list.length} 张样本上试`}</button>
           {verdict}
           <RegionOut key={`${sample.id}/${rect.join(",")}`} read={inside[0] ?? ""} lib={lib} rect={rect} size={size} insert={insert} copy={copy} />
           <div className={m.actions}>
             <button type="button" className={w.btn} onClick={() => copy(atText(toRefBox(rect, size)))}>复制坐标</button>
-            <button type="button" className={w.btn} onClick={() => setTool("template")}>裁成模板</button>
+            <button type="button" className={w.btn} onClick={() => setTool("template")}>裁成图</button>
           </div>
         </div>
       );
@@ -359,7 +366,7 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
   }
 
   return (
-    <div className={m.layout}>
+    <div className={m.page}>{top}<div className={m.layout}>
       {left}
       <section aria-label="标注" className={m.main}>
         {message}
@@ -370,6 +377,11 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
           <span className={w.muted}>{sample.width}×{sample.height} · {sample.recognized ? `识别 ${sample.texts.length} 处文字` : "未识别"}</span>
           {!sample.recognized && me && <button type="button" className={w.btn} disabled={!!busy} onClick={() => void recognize(sample)}>{busy === "read" ? "识别中…" : "识别"}</button>}
           <span className={m.grow} />
+          <button type="button" className={w.btn} onClick={() => navigate(elementPath({ sample: sample.id, page: pageOf(sample.name), isNew: true, back: wbPaths.asset(sample.id) }))}><Icon name="frame" size={18} />框成元素</button>
+          <IconButton icon="trash" label="删除样本" look="danger" onClick={async () => {
+            if (!await ask({ title: "删除这张样本？", body: "裁过的图会保留", ok: "删除", danger: true })) return;
+            try { await dev.deleteSample(sample.id); await load(); navigate(wbPaths.assets + keep); } catch (error) { setText([failure(error), false]); }
+          }} />
           <div className={m.tools}><SegmentTabs label="工具" items={TOOLS} value={tool} onChange={setTool} /></div>
         </div>
         <div className={`${w.card} ${m.stage}`}>
@@ -403,19 +415,16 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
           </div>
           <div className={`${w.muted} ${m.legend}`}>
             <label className={m.toggle}><input type="checkbox" checked={showTexts} onChange={(e) => setShowTexts(e.target.checked)} />显示文字</label>
-            <span className={m.grow} />
-            <button type="button" className={m.delete} onClick={async () => {
-              if (!await ask({ title: "删除这张样本？", body: "模板会保留", ok: "删除", danger: true })) return;
-              try { await dev.deleteSample(sample.id); await load(); navigate(wbPaths.assets + keep); } catch (error) { setText([failure(error), false]); }
-            }}>删除样本</button>
           </div>
         </div>
+        {sample.texts.length > 0 && <section className={`${w.card} ${m.texts}`} aria-label="读到的字"><h2 className={m.h2}>读到的字</h2>
+          <div className={m.words}>{sample.texts.map((t, i) => <button key={i} type="button" className={ui.chip} aria-label={`框住「${t.text}」`} onClick={() => { setTool("region"); setTimeout(() => setRect(t.box.map(Math.round)), 0); }}>{t.text}</button>)}</div></section>}
       </section>
       <aside aria-label="结果" className={m.aside}>
         {rect && drawing && <RectEditor rect={rect} sample={sample} onChange={(r) => { setRect(r); setMade(null); }} />}
         {panel}
       </aside>
-    </div>
+    </div></div>
   );
 }
 const pct = (r: number[], s: { width: number; height: number }) => ({ left: `${r[0] / s.width * 100}%`, top: `${r[1] / s.height * 100}%`, width: `${r[2] / s.width * 100}%`, height: `${r[3] / s.height * 100}%` });
@@ -479,7 +488,7 @@ function CutPanel({ rect, inside, made, game, known, onCut }: {
   const id = name.trim() && variant.trim() && !name.includes("@") ? `${name.trim()}@${variant.trim()}` : name.trim();
   return (
     <div className={`${w.card} ${m.panel}`}>
-      <h2 className={m.h2}>裁模板</h2>
+      <h2 className={m.h2}>裁图</h2>
       <div className={m.f}><label htmlFor="tn">名称</label>
         <input id="tn" list="tpl-names" value={name} onChange={(e) => setName(e.target.value)} placeholder="mail-icon" />
         <datalist id="tpl-names">{known.map((x) => <option key={x} value={x} />)}</datalist></div>
@@ -493,7 +502,7 @@ function CutPanel({ rect, inside, made, game, known, onCut }: {
         <div className={m.text}><img src={dev.templateImage(game, made.id)} alt={made.id} className={m.made} /><span className={w.muted}>{made.width}×{made.height} · {made.bytes} 字节</span></div>
       </> : <button type="button" className={`${w.btn} ${w.primary}`} disabled={!id || busy} onClick={async () => {
         setBusy(true); await onCut({ id, confirmedTexts: confirmed, reason: reason.trim() || undefined, maskBackground: mask, maskTolerance: maskTol }); setBusy(false);
-      }}>{busy ? "裁剪中…" : "存为模板"}</button>}
+      }}>{busy ? "裁剪中…" : "存成图"}</button>}
     </div>
   );
 }

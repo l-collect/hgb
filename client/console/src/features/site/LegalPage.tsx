@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Mark } from "../../components/ui";
 import { Link, paths } from "../../router";
+import { Hero, Tile, type Hue, type IconName } from "../dev/kit";
 import s from "./Legal.module.css";
 
 const repoUrl = `https://github.com/${import.meta.env.VITE_CODE_REPO}`;
@@ -10,7 +11,7 @@ const repoUrl = `https://github.com/${import.meta.env.VITE_CODE_REPO}`;
  * and the docs are the docs build's, so they are plain links.
  */
 export function LegalPage({ page }: { page: "privacy" | "terms" }) {
-  const [title, body] = page === "privacy" ? ["隐私政策", <Privacy />] : ["服务条款", <Terms />];
+  const [title, body, intro] = page === "privacy" ? ["隐私政策", <Privacy />, PRIVACY_INTRO] : ["服务条款", <Terms />, TERMS_INTRO];
   useEffect(() => { document.title = `${title} · 护肝宝`; window.scrollTo(0, 0); return () => { document.title = "护肝宝控制台"; }; }, [title]);
   return (
     <div className={s.home}>
@@ -22,7 +23,7 @@ export function LegalPage({ page }: { page: "privacy" | "terms" }) {
         </nav>
       </header>
       <main className={`${s.wrap} ${s.legal}`}>
-        <h1>{title}</h1>
+        <Hero look={2} className={s.hero}><h1>{title}</h1><span className={s.date}>生效日期：2026 年 11 月 20 日</span>{intro}</Hero>
         {body}
       </main>
       <footer className={s.foot}>
@@ -35,21 +36,26 @@ export function LegalPage({ page }: { page: "privacy" | "terms" }) {
   );
 }
 
+const PRIVACY_INTRO = <p>护肝宝是一个开源项目，代码公开在 GitHub。这份政策说明本站（网页控制台、安卓 App、Windows 客户端连接的这台服务器）怎样处理你的信息。如果你用的是别人自己部署的护肝宝，由那位运营者负责，以他的政策为准。</p>;
+const TERMS_INTRO = <p>欢迎使用护肝宝。注册、登录或使用护肝宝（网页控制台、安卓 App、Windows 客户端和本服务器），即表示你同意本条款和<Link to={paths.privacy}>《隐私政策》</Link>。如果不同意，请不要使用。</p>;
+
+/** Each row as a card: its first cell names it, the others are told by the column's name. */
 const Table = ({ head, rows }: { head: string[]; rows: ReactNode[][] }) => (
-  <div className={s.tableWrap}>
-    <table role="table">
-      <thead role="rowgroup"><tr role="row">{head.map((cell) => <th key={cell} role="columnheader">{cell}</th>)}</tr></thead>
-      <tbody role="rowgroup">{rows.map((row, i) => <tr key={i} role="row">{row.map((cell, j) => <td key={j} role="cell" data-label={head[j]}>{cell}</td>)}</tr>)}</tbody>
-    </table>
+  <div className={s.cards}>
+    <span className="visually-hidden">{head[0]}</span>
+    {rows.map((row, i) => { const [icon, hue] = cardLook(String(row[0]));
+      return <article key={i}><div className={s.cardHead}><Tile icon={icon} hue={hue} size={44} /><h3>{row[0]}</h3></div>
+        <dl>{row.slice(1).map((cell, j) => <div key={j}><dt>{head[j + 1]}</dt><dd>{cell}</dd></div>)}</dl></article>; })}
   </div>
 );
+function cardLook(name: string): [IconName, Hue] {
+  return /邮箱|邮件/.test(name) ? ["user", 1] : /GitHub/.test(name) ? ["dev", 0] : /设备/.test(name) ? ["phone", 4] : /游戏账号/.test(name) ? ["star", 2] : /任务设置/.test(name) ? ["list", 3]
+    : /通知渠道/.test(name) ? ["flag", 5] : /时区/.test(name) ? ["clock", 3] : /访问日志/.test(name) ? ["eye", 5] : /Cloudflare/.test(name) ? ["shield", 5] : /Vercel/.test(name) ? ["upload", 3] : ["house", 1];
+}
 
 function Privacy() {
   return (
     <>
-      <p>生效日期：2026 年 11 月 20 日</p>
-      <p>护肝宝是一个开源项目，代码公开在 GitHub。这份政策说明本站（网页控制台、安卓 App、Windows 客户端连接的这台服务器）怎样处理你的信息。如果你用的是别人自己部署的护肝宝，由那位运营者负责，以他的政策为准。</p>
-
       <h2>我们收集什么</h2>
       <p>只收集让护肝宝运转所必需的信息：</p>
       <Table head={["信息", "从哪来", "用来做什么"]} rows={[
@@ -62,7 +68,7 @@ function Privacy() {
         ["计划时区", "你选择", "按你的时间执行计划"],
         ["访问日志：IP 地址、时间、请求的地址", "访问服务器时自动产生", "排查故障、防止滥用"],
       ]} />
-      <p><b>不收集</b>：游戏的登录密码（你在游戏里自己输入，护肝宝不读取也不保存）、手机上的截图和画面（识别都在你的手机上完成，画面不会上传）、通讯录、位置、短信等与任务无关的信息。网站和控制台不使用统计分析或广告追踪。</p>
+      <p className={s.note}><b>不收集</b>：游戏的登录密码（你在游戏里自己输入，护肝宝不读取也不保存）、手机上的截图和画面（识别都在你的手机上完成，画面不会上传）、通讯录、位置、短信等与任务无关的信息。网站和控制台不使用统计分析或广告追踪。</p>
 
       <h2>存在哪里，交给了谁</h2>
       <p>我们不出售、不出租你的信息，也不把它用于广告。下面这些服务商在提供服务时会接触到部分信息：</p>
@@ -108,9 +114,6 @@ function Privacy() {
 function Terms() {
   return (
     <>
-      <p>生效日期：2026 年 11 月 20 日</p>
-      <p>欢迎使用护肝宝。注册、登录或使用护肝宝（网页控制台、安卓 App、Windows 客户端和本服务器），即表示你同意本条款和<Link to={paths.privacy}>《隐私政策》</Link>。如果不同意，请不要使用。</p>
-
       <h2>1. 护肝宝是什么</h2>
       <p>护肝宝是一个开源的游戏日常辅助工具：在你自己的设备上，按你的设置自动完成游戏里的重复操作，并在控制台里显示运行情况。本站提供的云端服务免费，用于在你的多台设备之间同步设置、安排计划和发送通知。</p>
       <p>护肝宝的代码按其开源许可证发布，许可证见 <a href={repoUrl}>代码仓库</a>。本条款约束的是你对本站服务的使用。</p>

@@ -2,7 +2,7 @@
 .notice { position: absolute; z-index: 31; right: 8px; top: 8px; padding: 4px 10px; border-radius: var(--radius-sm); background: var(--color-sunken); color: var(--color-danger); font-size: var(--text-sm); }
 .shell { position: absolute; z-index: 30; width: 360px; max-width: calc(100% - 16px); outline: none; }
 .picker, .pick { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; box-sizing: border-box; background: var(--color-surface); color: var(--color-ink);
-  border: 1px solid var(--color-line); border-radius: var(--radius-lg); box-shadow: 0 10px 30px rgba(0, 0, 0, .22); font-size: var(--text-sm); outline: none; }
+  border-radius: var(--radius-xl); box-shadow: var(--shadow-lg); font-size: var(--text-sm); outline: none; }
 .pick:focus-visible { box-shadow: 0 0 0 2px var(--color-focus), 0 10px 30px rgba(0, 0, 0, .22); }
 .pick { width: 100%; }
 .head { display: flex; align-items: center; gap: 6px; }
@@ -10,7 +10,9 @@
 .close { width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-muted); font-size: 18px; line-height: 1; cursor: pointer; }
 .close:hover { background: var(--color-bg); color: var(--color-ink); }
 .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.note { font-size: 11px; }
+.note { font-size: 12px; }
+/* 加一行 and 删, at the end of the cursor's line. */
+.lineTools { position: absolute; right: 8px; z-index: 5; display: flex; align-items: center; height: 44px; border-radius: var(--radius-pill); background: var(--color-surface); box-shadow: var(--shadow-sm); }
 /* 在画面上选 */
 .viewport { max-height: 300px; overflow: auto; border-radius: var(--radius-md); background: #2A2522; }
 .stage { position: relative; line-height: 0; user-select: none; touch-action: none; cursor: crosshair; min-width: 100%; }
@@ -24,9 +26,9 @@
 .cross::before { left: 10px; top: 0; width: 2px; height: 22px; } .cross::after { top: 10px; left: 0; height: 2px; width: 22px; }
 .stage .note { position: absolute; right: 6px; top: 6px; padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, .55); color: #fff; line-height: 1.4; }
 .readout { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
-.hint { font-size: 11px; }
+.hint { font-size: 12px; }
 .zoomBtn { width: 26px; height: 26px; border: 1px solid var(--color-line); border-radius: var(--radius-sm); background: var(--color-surface); color: inherit; cursor: pointer; }
 .zoomBtn:disabled { opacity: .4; cursor: default; }
-.zoomText { font-size: 11px; color: var(--color-muted); min-width: 34px; text-align: center; }
+.zoomText { font-size: 12px; color: var(--color-muted); min-width: 34px; text-align: center; }
 .dialog { padding: 0; border: 0; background: transparent; width: min(560px, calc(100vw - 32px)); }
 .dialog::backdrop { background: rgba(0, 0, 0, .4); }

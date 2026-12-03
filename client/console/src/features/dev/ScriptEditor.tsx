@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { autocompletion, closeCompletion, type Completion, type CompletionContext } from "@codemirror/autocomplete";
+import { autocompletion, closeCompletion, startCompletion, type Completion, type CompletionContext } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
@@ -10,6 +10,7 @@ import { Stepper, Switch, join } from "../../components/ui";
 import { href as hrefOf, match, navigate, usePath } from "../../router";
 import type { Json, Obj } from "./api";
 import { DevContext } from "./context";
+import type { Placed } from "./layout";
 import { elementNote, type LibElement, type UiLib } from "./library";
 import { objs, str, tasks } from "./model";
 import { branchLines, inQuote, readsOf, roleOf, slotOf, slotWhileTyping, stripComment, type SettingView, type Slot } from "./settingUse";
@@ -21,14 +22,20 @@ import { useTestValues } from "./config/testValues";
 import { fieldUses, usesCount, usesText, withEdits } from "./config/uses";
 import k from "./config/config.module.css";
 import w2 from "./Wb.module.css";
-import { FailPanel, PagePanel, TextPanel, type FailHost, type SpotHost } from "./SpotPanels";
+import { HOLE } from "./element/path";
+import { ICON, IconButton } from "./kit";
+import { isVerb, kindHue, verbLook } from "./verbs";
+import { ElementPanel, FailPanel, PagePanel, TextPanel, type FailHost, type SpotHost } from "./SpotPanels";
 import ps from "./Picker.module.css";
 
 /** What the cursor is on that a picture answers: a text condition, a page, or (from the gutter) the failed line. Offsets are the document's. */
 type Spot =
   | { kind: "text"; key: string; line: number; anchor: number; text: string; textFrom: number; textTo: number; region: string; whole: boolean; absent: boolean }
   | { kind: "page"; key: string; line: number; anchor: number; page: string }
+  | { kind: "element"; key: string; line: number; anchor: number; name: string }
   | { kind: "fail"; key: string; line: number; anchor: number };
+/** `页面.元素` as scripts write it; a setting, a counter, a flag or a number is none. */
+const ELEMENT = /(?<![^\s@“"])(?!(?:设置|计|标志|见过)\.)[^\s"“”@{}=!<>.,，\d+\-~(（][^\s"“”@{}=!<>.,，]*\.[^\s"“”@{}=!<>.,，]+/g;
 /** The spot at [pos] of [state], when there is one; [pages]: the names a condition may write. */
 function spotAt(state: EditorState, pos: number, pages: string[]): Spot | null {
   const line = state.doc.lineAt(pos);
@@ -41,6 +48,12 @@ function spotAt(state: EditorState, pos: number, pages: string[]): Spot | null {
     if (at < from || at > to || /^\{设置\./.test(said)) continue;
     return { kind: "text", key: `text:${line.number}:${from}`, line: line.number, anchor: line.from + from, text: said, textFrom: line.from + from + 1, textTo: line.from + from + 1 + said.length,
       region: m[3], whole: /^\s+整段(?=\s|$)/.test(text.slice(to)), absent: /(^|\s)没\s+$/.test(text.slice(0, from)) };
+  }
+  for (const m of text.matchAll(ELEMENT)) {
+    // `页面.元素` (after @ too): how it is told, or 框一个 when the library has none.
+    const from = m.index!, to = from + m[0].length;
+    if (at < from || at > to || !text.slice(0, from).trim() || inQuote(text, from)) continue;
+    return { kind: "element", key: `element:${line.number}:${from}`, line: line.number, anchor: line.from + from, name: m[0] };
   }
   for (const m of text.matchAll(/[^\s"“”@]+/g)) {
     // 页面引用: `去 结界突破`, `等 庭院`: a page's name standing alone, past the line's statement word.
@@ -102,15 +115,15 @@ const scriptLanguage = StreamLanguage.define<{ first: boolean }>({
 
 // Colours come from the page (Workspace.module.css .script): dark mode has its own, lighter ones.
 const highlight = HighlightStyle.define([
-  { tag: tags.keyword, color: "var(--hl-keyword)", fontWeight: "600" },
+  { tag: tags.keyword, color: "var(--hl-keyword)", fontWeight: "500" },
   { tag: tags.string, color: "var(--hl-string)" },
   { tag: tags.atom, color: "var(--hl-region)" },
   { tag: tags.number, color: "var(--hl-number)" },
-  { tag: tags.comment, color: "var(--hl-comment)", fontStyle: "italic" },
+  { tag: tags.comment, color: "var(--hl-comment)" },
   { tag: tags.operator, color: "var(--hl-operator)" },
-  { tag: tags.labelName, color: "var(--hl-label)", fontWeight: "600" },
-  // A setting read ({x}, 设置.x): the 配置项 purple, as a small tag (the border comes from cfgField).
-  { tag: tags.propertyName, color: "var(--color-ink)", fontWeight: "600", background: "var(--color-primary-soft)", borderRadius: "3px" },
+  { tag: tags.labelName, color: "var(--hl-label)", fontWeight: "500" },
+  // A setting read ({x}, 设置.x): a 配置项, as a small tag (the border comes from cfgField).
+  { tag: tags.propertyName, color: "var(--color-ink)", fontWeight: "500" },
 ]);
 
 /** A setting offered after `{`: [bad] says why it does not suit this place (shown greyed), [needDefault] the `{x|n}` it needs. */
@@ -128,6 +141,8 @@ export interface ScriptNames { snippets: string[]; fields: string[];
   values?: (field: string) => ValueOption[] | null;
   /** 文字条件 and 页面引用's samples and page library; given, the cursor on `"字"@区域` or a page opens them. */
   spots?: SpotHost | null;
+  /** Opens the element editor for a name the line lacks, typed [from]–[to] so far. */
+  newElement?: (typed: string, from: number, to: number) => void;
   /** Set by the editor in a task's step: opens 新建配置项 from a completion (after `{`, or after `设置.`). */
   newConfig?: (req: NewRequest) => void }
 /** A problem on a line, as a wavy underline; [col]/[len] narrow it to part of the line. */
@@ -138,7 +153,7 @@ export type LineMark = { line: number; tone: "ok" | "bad" };
 /** Where the trial stopped, said under that line. */
 export type LineFailure = { line: number; text: string };
 /** What hovering an element's name shows: how it is told, with its template's picture when it has one. */
-export type ElementView = { src: string | null; meta: string };
+export type ElementView = { src: string | null; meta: string; name: string; kind: string; box: Placed };
 
 class Dot extends GutterMarker {
   constructor(readonly tone: LineMark["tone"]) { super(); }
@@ -205,7 +220,7 @@ interface CfgLook {
   value: (id: string) => Json | undefined;
   /** How many lines of the task read it, and where. */
   uses: (id: string) => { count: number; countText: string; text: string };
-  /** 💡 / ⌥↵ on a number, 改测试值 / 改配置项 / 全部改名 on a card. */
+  /** 变成配置项 / ⌥↵ on a number, 改测试值 / 改配置项 / 全部改名 on a card. */
   act: (what: "number" | "test" | "form" | "rename", id: string, pos: number) => void;
 }
 
@@ -256,7 +271,7 @@ function settingHover(look: () => ((id: string) => SettingView | null), cfg: () 
   });
 }
 
-/** A number written where a setting could be read instead (反复 最多 5 次, 等 2秒): what 💡 / ⌥↵ turns into a 配置项. */
+/** A number written where a setting could be read instead (反复 最多 5 次, 等 2秒): what 变成配置项 / ⌥↵ turns into a 配置项. */
 export interface NumberSpot { from: number; to: number; text: string; n: number; unit: string; head: string; line: number; role: string; slot: Slot }
 /** What 新建配置项 was opened for: a number to replace, a `{` being completed, or a `如果 设置.` line to become branches on it. */
 export type NewRequest = { kind: "number"; spot: NumberSpot } | { kind: "brace"; from: number; to: number; head: string; after: string; before: string } | { kind: "branch"; line: number };
@@ -286,13 +301,13 @@ class TestTail extends WidgetType {
   eq(other: TestTail) { return other.text === this.text; }
   toDOM() { return Object.assign(document.createElement("span"), { className: "cm-cfg-tail", textContent: this.text }); }
 }
-/** 💡 after a fixed number that could be a setting. */
+/** 变成配置项 after a fixed number that could be a setting. */
 class Bulb extends WidgetType {
-  /** [from] / [text]: the number it is for; another number gets a new 💡, so a click never acts on an old one. */
+  /** [from] / [text]: the number it is for; another number gets a new one, so a click never acts on an old one. */
   constructor(readonly from: number, readonly text: string, readonly open: (from: number) => void) { super(); }
   eq(other: Bulb) { return other.from === this.from && other.text === this.text; }
   toDOM() {
-    const b = Object.assign(document.createElement("button"), { type: "button", className: "cm-cfg-bulb", title: "变成配置项（⌥↵）", textContent: "💡" });
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "cm-cfg-bulb", title: "变成配置项（⌥↵）", textContent: "变成配置项" });
     b.setAttribute("aria-label", "变成配置项");
     b.addEventListener("mousedown", (e) => e.preventDefault());
     b.addEventListener("click", () => this.open(this.from));
@@ -302,7 +317,7 @@ class Bulb extends WidgetType {
   }
   ignoreEvent() { return true; }
 }
-/** {x} and 设置.x as tags, the test values after their lines, and 💡 on the number the cursor is on. */
+/** {x} and 设置.x as tags, the test values after their lines, and 变成配置项 on the number the cursor is on. */
 function cfgField(look: () => CfgLook) {
   const build = (state: EditorState): DecorationSet => {
     const c = look();
@@ -342,6 +357,48 @@ function cfgField(look: () => CfgLook) {
     update: (value, tr) => tr.docChanged || tr.selection || tr.effects.some((e) => e.is(refreshCfg)) ? build(tr.state) : value,
     provide: (f) => EditorView.decorations.from(f),
   });
+}
+
+/** The line's sign before its first word, in its kind's light color. */
+class LineSign extends WidgetType {
+  constructor(readonly word: string) { super(); }
+  eq(other: LineSign) { return !other.word === !this.word && verbLook(other.word)[0] === verbLook(this.word)[0]; }
+  toDOM() {
+    const [icon, hue] = verbLook(this.word);
+    const el = document.createElement("span"); el.className = `cm-sign cm-sign-${hue}`; el.setAttribute("aria-hidden", "true");
+    // A case's name or a comment: the room only, so the words stay in line.
+    if (!this.word) { el.style.visibility = "hidden"; return el; }
+    el.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[icon]}"/></svg>`;
+    return el;
+  }
+  ignoreEvent() { return false; }
+}
+const refreshLook = StateEffect.define<null>();
+/** Each line as a sentence: its sign, rails for what it is under, quoted text and elements as small blocks. */
+function sentenceField(lib: () => UiLib) {
+  const build = (state: EditorState): DecorationSet => {
+    const ranges: Range<Decoration>[] = [];
+    const known = lib().elements;
+    for (let n = 1; n <= state.doc.lines; n++) {
+      const line = state.doc.line(n);
+      const text = stripComment(line.text);
+      const indent = line.text.length - line.text.trimStart().length;
+      if (indent) ranges.push(Decoration.mark({ class: "cm-rails" }).range(line.from, line.from + indent));
+      const word = text.trim().split(/\s+/)[0] ?? "";
+      // A wrapped line goes on under its own words, not under the signs.
+      const hang = indent * 13 + 42;
+      if (line.text.trim()) ranges.push(Decoration.line({ attributes: { style: `padding-left:${hang}px;text-indent:${4 - hang}px` } }).range(line.from));
+      if (line.text.trim()) ranges.push(Decoration.widget({ widget: new LineSign(isVerb(word) ? word : ""), side: -1 }).range(line.from + indent));
+      for (const m of text.matchAll(/"[^"]*"|“[^”]*”/g)) ranges.push(Decoration.mark({ class: "cm-quoted" }).range(line.from + m.index!, line.from + m.index! + m[0].length));
+      for (const m of text.matchAll(ELEMENT)) {
+        if (inQuote(text, m.index!) || !text.slice(0, m.index!).trim()) continue;
+        const e = known.get(m[0]);
+        ranges.push(Decoration.mark({ class: e ? `cm-el cm-el-${kindHue(e.kind)}` : "cm-el cm-el-none" }).range(line.from + m.index!, line.from + m.index! + m[0].length));
+      }
+    }
+    return Decoration.set(ranges, true);
+  };
+  return StateField.define<DecorationSet>({ create: build, update: (v, tr) => tr.docChanged || tr.effects.some((e) => e.is(refreshLook)) ? build(tr.state) : v, provide: (f) => EditorView.decorations.from(f) });
 }
 
 /** A completion with a class of its own on its row (greyed, or the ＋ 新建 one). */
@@ -430,9 +487,14 @@ function completer(names: () => ScriptNames) {
     if (!/["“]/.test(m[1]) && lead.trim() && (LOOKS.test(lead) || inCases && /^\s*\S+\s+$/.test(lead)) && (m[1] || context.explicit)) {
       const tap = /^\s*(点|拖|扫描|答题)\s+$/.test(lead);
       const fits = (e: LibElement) => /^\s*扫描/.test(lead) ? e.kind === "网格" : /^\s*答题/.test(lead) ? e.kind === "答题区" : tap ? !["网格", "答题区", "红点"].includes(e.kind) : !["列表", "网格", "答题区"].includes(e.kind);
-      return { from: context.pos - m[1].length, options: [
-        ...(tap ? [] : [...names().condPages.map((label) => ({ label, detail: "页面", type: "constant", boost: 5 })), { label: "没", detail: "取反，后面空一格", type: "keyword" }, { label: "设置.", detail: "比较配置项", type: "keyword" }]),
-        ...[...lib.elements.values()].filter(fits).map((e) => ({ label: e.name, detail: elementNote(e), type: "variable" }))] };
+      const typed = m[1], make = names().newElement;
+      const fitting = ([
+        ...(tap ? [] : [...names().condPages.map((label) => ({ label, detail: "页面", type: "constant" })), { label: "没", detail: "取反，后面空一格", type: "keyword" }, { label: "设置.", detail: "比较配置项", type: "keyword" }]),
+        ...[...lib.elements.values()].filter(fits).map((e) => ({ label: e.name, detail: elementNote(e), type: "variable" }))] as Opt[])
+        .filter((o) => !typed || o.label.toLowerCase().includes(typed.toLowerCase()));
+      // Last, so Enter takes a name there is; alone (and so first) only when nothing fits.
+      const fresh: Opt[] = make ? [{ label: "框一个新元素", type: "text", class: "cm-option-new", apply: (_v: EditorView, _c: Completion, a: number, b: number) => make(typed, a, b) }] : [];
+      return { from: context.pos - typed.length, filter: false, options: [...fitting, ...fresh] };
     }
     m = /^\s*(\S*)$/.exec(before);
     if (m && (m[1] || context.explicit)) {
@@ -449,13 +511,17 @@ const UNIT_AFTER = /^[^{}\s]*\}?\s*(秒|次停|次|局|轮|胜|分钟)/;
  * The script editor: [value] edited in place, [onChange] on every edit, Ctrl/⌘+S calls [onSave]. [problems] (line,
  * reason) are drawn as wavy underlines on their lines. [names] feeds completion and is read when it is asked for.
  */
-export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, onJumped, onCursor, marks = [], failure = null, fail = null, element = () => null, setting = () => null }: { value: string; onChange: (text: string) => void; onSave: () => void;
+export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, onJumped, onCursor, marks = [], failure = null, fail = null, element = () => null, setting = () => null, uses = () => 0, onFrame }: { value: string; onChange: (text: string) => void; onSave: () => void;
   problems: ScriptProblem[]; names: ScriptNames; goTo: { line: number; at: number } | null;
   marks?: LineMark[]; failure?: LineFailure | null; element?: (name: string) => ElementView | null; onJumped?: () => void;
   /** 失败行现场: what a click on the failed line's mark shows. */
   fail?: FailHost | null;
   /** What hovering a setting's name shows; null when there is no such setting. */
   setting?: (id: string) => SettingView | null;
+  /** How many lines of this script name an element. */
+  uses?: (name: string) => number;
+  /** To the element editor; [lineText] is the line with HOLE where the name goes. */
+  onFrame?: (line: number, lineText: string, name: string, isNew: boolean) => void;
   /** The line the cursor is on, as it moves. */
   onCursor?: (line: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
@@ -482,7 +548,9 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
   const follow = (state: EditorState, moved: boolean, mapped: number | null) => {
     if (moved) setNotice(null);
     const pages = latest.current.names.condPages;
-    const found = latest.current.names.spots ? spotAt(state, state.selection.main.head, pages) : null;
+    const here = latest.current.names.spots ? spotAt(state, state.selection.main.head, pages) : null;
+    // While an element's name is typed, the completions stay: its card opens when the cursor is put on it.
+    const found = here?.kind === "element" && !moved ? null : here;
     const open = spotNow.current;
     if (found) {
       // A spot closed before stays closed, and the panel of another spot does not stay open over it.
@@ -498,6 +566,14 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
     const again = spotAt(state, mapped, pages);
     setSpot(again && again.kind === open.kind && again.anchor === mapped ? again : null, true);
   };
+  // The line the cursor was put on: its 加一行 and 删 stand at its end.
+  const [at, setAt] = useState<number | null>(null);
+  const toFrame = (from: number, to: number, name: string, isNew: boolean) => {
+    const v = view.current; if (!v) return;
+    const line = v.state.doc.lineAt(from);
+    onFrameNow.current?.(line.number, line.text.slice(0, from - line.from) + HOLE + line.text.slice(to - line.from), name, isNew);
+  };
+  const onFrameNow = useRef(onFrame); onFrameNow.current = onFrame;
   const followRef = useRef(follow); followRef.current = follow;
   const view = useRef<EditorView | null>(null);
   const latest = useRef({ onChange, onSave, names, element, onCursor, setting, failure, fail });
@@ -533,6 +609,7 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
       setPop({ kind: what, id, pos });
     },
   };
+  if (onFrame) latest.current.names.newElement = (typed, from, to) => toFrame(from, to, typed, true);
   if (cfgOn) latest.current.names.newConfig = (req) => setNewReq(req);
   const cfgKey = cfgOn ? JSON.stringify([cfgTask?.fields, test.values]) : "";
   useEffect(() => { view.current?.dispatch({ effects: refreshCfg.of(null) }); }, [cfgKey]);
@@ -544,7 +621,7 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
       state: EditorState.create({
         doc: value,
         extensions: [
-          runField, runGutter, lineNumbers(), highlightActiveLine(), history(), lintGutter(), elementHover(() => latest.current.element), settingHover(() => latest.current.setting, () => cfg.current), cfgField(() => cfg.current),
+          runField, runGutter, lineNumbers(), highlightActiveLine(), history(), lintGutter(), elementHover(() => latest.current.element), settingHover(() => latest.current.setting, () => cfg.current), cfgField(() => cfg.current), sentenceField(() => latest.current.names.lib), EditorView.lineWrapping,
           indentUnit.of("  "), EditorState.tabSize.of(2),
           scriptLanguage, syntaxHighlighting(highlight),
           autocompletion({ override: [completer(() => latest.current.names)], optionClass: (c) => (c as Opt).class ?? "" }),
@@ -554,6 +631,7 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
             { key: "Alt-Enter", run: (v) => { if (!cfg.current.on) return false; const spot = numberAt(v.state, v.state.selection.main.head); if (!spot) return false; cfg.current.act("number", "", spot.from); return true; } },
             // ⌥↓ goes into the open panel (it opens without taking the keyboard, so moving through lines is not caught).
             { key: "Alt-ArrowDown", run: () => { const el = wrap.current?.querySelector<HTMLElement>("[data-panel] [role=listbox], [data-panel] [role=dialog][tabindex]"); if (!el) return false; el.focus(); return true; } }])),
+          EditorView.contentAttributes.of({ "aria-label": "脚本", spellcheck: "false", autocapitalize: "off" }),
           EditorView.domEventHandlers({ mousedown: () => { dismissed.current = null; closePop.current(); return false; } }),
           EditorView.updateListener.of((update) => {
             if (update.selectionSet || update.docChanged) {
@@ -562,49 +640,75 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
             }
             if (update.geometryChanged || update.viewportChanged) setScrolled((n) => n + 1);
             if (update.docChanged) latest.current.onChange(update.state.doc.toString());
-            if (update.selectionSet || update.docChanged) latest.current.onCursor?.(update.state.doc.lineAt(update.state.selection.main.head).number);
+            if (update.selectionSet || update.docChanged) { const n = update.state.doc.lineAt(update.state.selection.main.head).number; latest.current.onCursor?.(n); setAt(update.state.selection.main.empty ? n : null); }
           }),
           EditorView.theme({
-            "&": { height: "100%", minHeight: "320px", fontSize: "13px", background: "transparent" },
-            ".cm-run-gutter": { width: "14px" },
-            ".cm-run-dot": { display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", marginLeft: "4px" },
+            "&": { height: "100%", minHeight: "320px", fontSize: "14px", background: "transparent" },
+            ".cm-scroller": { fontFamily: "var(--font-body)", lineHeight: "26px" },
+            ".cm-content": { padding: "4px 0 120px" },
+            ".cm-line": { padding: "6px 108px 6px 4px" },
+            ".cm-gutters": { background: "transparent", border: "none", color: "var(--color-faint)", fontSize: "12px" },
+            ".cm-lineNumbers .cm-gutterElement": { padding: "6px 6px 0 8px", minWidth: "28px" },
+            ".cm-gutter-lint": { width: "14px" },
+            ".cm-activeLine": { background: "var(--color-sunken)", borderRadius: "14px" },
+            ".cm-activeLineGutter": { background: "transparent" },
+            "&.cm-focused": { outline: "none" },
+            ".cm-run-gutter": { width: "16px" },
+            ".cm-run-dot": { display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", margin: "15px 0 0 8px" },
             ".cm-run-ok": { background: "var(--color-ok)" },
-            ".cm-run-bad": { background: "var(--color-danger)" },
-            ".cm-run-failed": { background: "var(--color-sunken)" },
-            ".cm-run-why": { margin: "2px 0 6px", padding: "6px 10px", borderRadius: "8px", background: "var(--color-sunken)", color: "var(--color-danger)", fontFamily: "inherit", whiteSpace: "pre-wrap", lineHeight: "20px" },
-            ".cm-template-tip": { display: "flex", gap: "10px", alignItems: "center", padding: "8px", maxWidth: "320px" },
-            ".cm-template-tip img": { maxWidth: "96px", maxHeight: "72px", borderRadius: "6px", background: "#2A2522", imageRendering: "pixelated" },
-            ".cm-template-tip div": { display: "flex", flexDirection: "column", fontSize: "12px" },
-            ".cm-setting-tip": { display: "flex", flexDirection: "column", gap: "3px", padding: "10px 12px", background: "var(--color-surface)", color: "var(--color-ink)", borderRadius: "10px", maxWidth: "360px", fontSize: "12px", lineHeight: "18px", fontFamily: "var(--font-body)" },
-            ".cm-setting-head": { display: "flex", gap: "8px", alignItems: "baseline" },
+            ".cm-run-bad": { background: "var(--color-danger)", cursor: "pointer", boxShadow: "0 0 0 3px var(--color-track)" },
+            ".cm-run-failed": { background: "var(--color-sunken)", borderRadius: "14px" },
+            ".cm-run-why": { margin: "2px 12px 8px 4px", padding: "8px 14px", borderRadius: "14px", background: "var(--color-sunken)", color: "var(--color-danger)", fontWeight: "500", whiteSpace: "pre-wrap", lineHeight: "20px" },
+            // Each step in is a rail wide: two spaces, spread to 26 px.
+            ".cm-rails": { letterSpacing: "9px", backgroundImage: "linear-gradient(90deg, transparent 11px, var(--color-line) 11px, var(--color-line) 13px, transparent 13px)", backgroundSize: "26px 100%", padding: "9px 0" },
+            ".cm-sign": { textIndent: "0", display: "inline-grid", placeItems: "center", width: "28px", height: "28px", marginRight: "10px", borderRadius: "50%", verticalAlign: "middle", background: "var(--color-sunken)", color: "var(--color-ink)" },
+            ".cm-sign-1": { background: "var(--color-tint-1)", color: "var(--color-accent-1)" }, ".cm-sign-2": { background: "var(--color-tint-2)", color: "var(--color-accent-2)" },
+            ".cm-sign-3": { background: "var(--color-tint-3)", color: "var(--color-accent-3)" }, ".cm-sign-4": { background: "var(--color-tint-4)", color: "var(--color-accent-4)" },
+            ".cm-sign-5": { background: "var(--color-tint-5)", color: "var(--color-accent-5)" },
+            ".cm-activeLine .cm-sign-0": { background: "var(--color-surface)" },
+            ".cm-quoted, .cm-el": { padding: "3px 8px", borderRadius: "10px", background: "var(--color-sunken)", color: "var(--color-ink)" },
+            ".cm-activeLine .cm-quoted": { background: "var(--color-surface)" },
+            ".cm-quoted *, .cm-el *": { color: "inherit !important" },
+            ".cm-el": { fontWeight: "500" },
+            ".cm-el-1": { background: "var(--color-tint-1)" }, ".cm-el-4": { background: "var(--color-tint-4)" }, ".cm-el-5": { background: "var(--color-tint-5)" },
+            ".cm-el-none": { background: "none", color: "var(--color-danger)", boxShadow: "inset 0 0 0 1.5px var(--color-danger)" },
+            ".cm-template-tip": { display: "flex", gap: "12px", alignItems: "center", padding: "12px", maxWidth: "320px" },
+            ".cm-template-tip img": { maxWidth: "96px", maxHeight: "72px", borderRadius: "10px", background: "#2A2522", imageRendering: "pixelated" },
+            ".cm-template-tip div": { display: "flex", flexDirection: "column", fontSize: "13px" },
+            ".cm-template-tip b": { fontWeight: "500" },
+            ".cm-setting-tip": { display: "flex", flexDirection: "column", gap: "4px", padding: "14px 16px", color: "var(--color-ink)", maxWidth: "360px", fontSize: "13px", lineHeight: "20px", fontFamily: "var(--font-body)" },
+            ".cm-setting-head": { display: "flex", gap: "8px", alignItems: "center" },
+            ".cm-setting-head b": { fontSize: "15px", fontWeight: "500" },
             ".cm-setting-row": { display: "flex", gap: "8px" },
             ".cm-setting-row > :first-child": { flex: "none", width: "28px" },
             ".cm-setting-muted": { color: "var(--color-muted)" },
-            ".cm-setting-link": { color: "var(--color-ink)", textDecoration: "none", marginTop: "2px" },
-            ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", lineHeight: "22px" },
-            ".cm-gutters": { background: "transparent", border: "none", color: "var(--color-muted)" },
-            ".cm-activeLine": { background: "color-mix(in srgb, var(--color-line) 35%, transparent)" },
-            "&.cm-focused": { outline: "none" },
+            ".cm-setting-link": { color: "var(--color-ink)", marginTop: "2px" },
             // Tooltips and the completion list in the page's colours: the light base theme's #f5f5f5 left dark mode's light text unreadable.
-            "& .cm-tooltip": { background: "var(--color-surface)", color: "var(--color-ink)", border: "1px solid var(--color-line)", borderRadius: "6px" },
-            "& .cm-tooltip-autocomplete ul li": { color: "var(--color-ink)" },
+            "& .cm-tooltip": { background: "var(--color-raised)", color: "var(--color-ink)", border: "0", borderRadius: "20px", boxShadow: "var(--shadow-lg)" },
+            "& .cm-tooltip-lint": { padding: "6px", fontFamily: "var(--font-body)", fontSize: "13px" },
+            "& .cm-diagnostic": { border: "0", padding: "6px 10px" },
+            "& .cm-tooltip.cm-tooltip-autocomplete": { padding: "6px" },
+            "& .cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-body)", maxHeight: "280px", minWidth: "min(300px, 80vw)" },
+            "& .cm-tooltip-autocomplete ul li": { display: "flex", alignItems: "center", gap: "8px", minHeight: "40px", padding: "0 12px", borderRadius: "12px", color: "var(--color-ink)", fontSize: "14px" },
             "& .cm-tooltip-autocomplete ul li[aria-selected]": { background: "var(--color-primary-soft)", color: "var(--color-ink)" },
-            "& .cm-completionDetail": { color: "var(--color-muted)" },
+            "& .cm-completionIcon": { display: "none" },
+            "& .cm-completionLabel": { flex: "1" },
+            "& .cm-completionMatchedText": { textDecoration: "none", fontWeight: "500" },
+            "& .cm-completionDetail": { color: "var(--color-muted)", fontStyle: "normal", fontSize: "13px" },
             "& .cm-option-off": { opacity: ".55" },
-            "& .cm-option-new": { color: "var(--color-primary)", fontWeight: "600", borderTop: "1px solid var(--color-line)" },
-            ".cm-cfg-tag": { border: "1px solid var(--color-primary-line)", borderRadius: "5px", padding: "0 2px", background: "var(--color-primary-soft)", color: "var(--color-ink)" },
+            "& .cm-option-new .cm-completionLabel": { fontWeight: "500", textDecoration: "underline", textUnderlineOffset: "3px", textDecorationColor: "var(--color-control)" },
+            ".cm-cfg-tag": { borderRadius: "10px", padding: "3px 6px", background: "var(--color-tint-3)", color: "var(--color-ink)", fontWeight: "500" },
             ".cm-cfg-tag *": { background: "transparent !important", color: "inherit !important" },
-            ".cm-cfg-unknown": { borderColor: "var(--color-line)", background: "var(--color-surface)", color: "var(--color-danger)" },
-            ".cm-cfg-tail": { color: "var(--color-faint)", fontStyle: "italic", marginLeft: "14px", fontSize: "12px", fontFamily: "var(--font-body)", userSelect: "none" },
-            ".cm-cfg-num": { borderBottom: "2px dotted var(--color-warn)" },
-            ".cm-cfg-bulbs": { display: "inline-flex", alignItems: "center", gap: "4px", marginLeft: "6px", verticalAlign: "middle", userSelect: "none" },
-            ".cm-cfg-bulb": { display: "inline-grid", placeItems: "center", width: "20px", height: "20px", padding: "0", border: "0", borderRadius: "5px", background: "var(--color-sunken)", color: "var(--color-warn)", fontSize: "12px", lineHeight: "20px", cursor: "pointer" },
-            ".cm-cfg-bulb:hover": { boxShadow: "0 0 0 1px var(--color-line)" },
-            ".cm-cfg-key": { fontSize: "11px", color: "var(--color-faint)", fontFamily: "var(--font-body)" },
-            ".cm-cfg-glyph": { width: "20px", height: "20px", borderRadius: "6px", background: "var(--color-primary-soft)", color: "var(--color-primary)", display: "inline-grid", placeItems: "center", fontSize: "11px", fontWeight: "700", flex: "none", alignSelf: "center" },
-            ".cm-cfg-actions": { display: "flex", gap: "6px", marginTop: "6px", flexWrap: "wrap" },
-            ".cm-cfg-actions button": { minHeight: "28px", padding: "0 10px", borderRadius: "7px", border: "1px solid var(--color-control)", background: "var(--color-surface)", color: "var(--color-ink)", font: "inherit", fontSize: "12px", fontWeight: "600", cursor: "pointer" },
-            ".cm-cfg-actions button:hover": { background: "var(--color-bg)" },
+            ".cm-cfg-unknown": { background: "none", boxShadow: "inset 0 0 0 1.5px var(--color-danger)", color: "var(--color-danger)" },
+            ".cm-cfg-tail": { color: "var(--color-muted)", marginLeft: "14px", fontSize: "13px", userSelect: "none" },
+            ".cm-cfg-num": { borderBottom: "2px dotted var(--color-control)" },
+            ".cm-cfg-bulbs": { display: "inline-flex", alignItems: "center", gap: "4px", marginLeft: "8px", verticalAlign: "middle", userSelect: "none" },
+            ".cm-cfg-bulb": { position: "relative", minHeight: "26px", padding: "0 10px", border: "0", borderRadius: "999px", background: "var(--color-surface)", color: "var(--color-ink)", font: "inherit", fontSize: "12px", lineHeight: "26px", cursor: "pointer" },
+            ".cm-cfg-bulb::after, .cm-cfg-actions button::after": { content: "''", position: "absolute", left: "0", right: "0", top: "50%", height: "44px", transform: "translateY(-50%)" },
+            ".cm-cfg-key": { fontSize: "12px", color: "var(--color-faint)" },
+            ".cm-cfg-glyph": { width: "28px", height: "28px", borderRadius: "50%", background: "var(--color-tint-3)", color: "var(--color-accent-3)", display: "inline-grid", placeItems: "center", fontSize: "12px", fontWeight: "500", flex: "none" },
+            ".cm-cfg-actions": { display: "flex", gap: "6px", marginTop: "8px", flexWrap: "wrap" },
+            ".cm-cfg-actions button": { position: "relative", minHeight: "36px", padding: "0 14px", borderRadius: "999px", border: "0", background: "var(--color-sunken)", color: "var(--color-ink)", font: "inherit", fontSize: "13px", fontWeight: "500", cursor: "pointer" },
           }),
         ],
       }),
@@ -653,6 +757,7 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
     v.dispatch(setDiagnostics(v.state, diagnostics));
   }, [problems]);
 
+  useEffect(() => { view.current?.dispatch({ effects: refreshLook.of(null) }); }, [names.lib]);
   useEffect(() => {
     const v = view.current; if (!v) return;
     v.dispatch({ effects: setRun.of({ marks, failure }) });
@@ -742,19 +847,47 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
     const c = v.coordsAtPos(Math.min(spot.anchor, v.state.doc.length)); if (!c) return null;
     const r = box.getBoundingClientRect();
     const width = spot.kind === "fail" ? 592 : 560;
-    const tall = spot.kind === "fail" ? 600 : spot.kind === "text" ? 520 : 420;
+    const tall = spot.kind === "fail" ? 600 : spot.kind === "text" ? 520 : spot.kind === "element" ? 260 : 420;
     const left = Math.max(8, Math.min(c.left - r.left, r.width - width - 8));
-    const below = c.bottom - r.top + 6;
-    const above = below + tall > r.height && c.top - r.top - 6 - tall >= 0;
-    return { width, left, ...(above ? { bottom: r.height - (c.top - r.top) + 6 } : { top: below }) };
+    const below = c.bottom - r.top + 12;
+    // On the side with room, else the larger one, where it scrolls.
+    const under = Math.min(r.height, window.innerHeight - r.top) - below - 8, over = c.top - r.top - 18;
+    const above = under < tall && over > under;
+    return { width, left, maxHeight: Math.max(220, above ? over : under), overflow: "auto", borderRadius: 24, boxShadow: "var(--shadow-lg)", ...(above ? { bottom: r.height - (c.top - r.top) + 12 } : { top: below }) };
   })();
+  const tools = (() => {
+    const v = view.current, box = wrap.current;
+    if (at === null || !v || !box || at > v.state.doc.lines || pop) return null;
+    const c = v.coordsAtPos(v.state.doc.line(at).from); if (!c) return null;
+    const top = c.top - box.getBoundingClientRect().top - 4;
+    return top < -8 || top > box.clientHeight - 24 ? null : top;
+  })();
+  /** A new line under the cursor's, as deep as it (a line deeper under 如果, 反复…), with the words it can start with offered. */
+  const addLine = () => {
+    const v = view.current; if (!v || at === null) return;
+    const line = v.state.doc.line(at), text = line.text;
+    const deep = /^\s*(如果|否则|分情况|反复|逐个|扫描|用完|流程|阶段)(\s|$)/.test(text) ? "  " : "";
+    const insert = "\n" + " ".repeat(text.length - text.trimStart().length) + deep;
+    v.dispatch({ changes: { from: line.to, insert }, selection: { anchor: line.to + insert.length }, scrollIntoView: true });
+    v.focus(); startCompletion(v);
+  };
+  const dropLine = () => {
+    const v = view.current; if (!v || at === null) return;
+    const line = v.state.doc.line(at);
+    const from = line.number > 1 && line.to === v.state.doc.length ? line.from - 1 : line.from;
+    v.dispatch({ changes: { from, to: Math.min(v.state.doc.length, line.to + 1) } }); v.focus();
+  };
   return <div ref={wrap} style={{ height: "100%", position: "relative" }}>
     <div ref={host} style={{ height: "100%" }} />
+    {tools !== null && <div className={ps.lineTools} style={{ top: tools }} onMouseDown={(e) => e.preventDefault()}>
+      <IconButton icon="plus" size={16} label="加一行" onClick={addLine} /><IconButton icon="trash" size={16} label="删这行" onClick={dropLine} /></div>}
     {notice && <div className={ps.notice} role="status">{notice}</div>}
     {spot && placed && <div key={spot.uid} className={ps.shell} style={placed} data-panel>
       {spot.kind === "text" && names.spots ? <TextPanel line={spot.line} text={spot.text} region={spot.region} whole={spot.whole} absent={spot.absent} host={names.spots} onClose={close}
             onReplace={(word) => write((now) => now.kind !== "text" ? [] : [{ from: now.textFrom, to: now.textTo, insert: word }])} />
         : spot.kind === "page" && names.spots ? <PagePanel key={spot.page} line={spot.line} page={spot.page} host={names.spots} onClose={close} />
+        : spot.kind === "element" && names.spots ? <ElementPanel key={spot.name} line={spot.line} name={spot.name} view={element(spot.name)} uses={uses(spot.name)} host={names.spots} onClose={close}
+            onFrame={onFrame ? (isNew) => toFrame(spot.anchor, spot.anchor + spot.name.length, spot.name, isNew) : undefined} />
         : spot.kind === "fail" && fail ? <FailPanel line={spot.line} host={fail} onClose={close} /> : null}
     </div>}
     {pop && popAt && popField && (pop.kind === "test"

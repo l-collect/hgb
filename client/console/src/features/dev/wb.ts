@@ -68,3 +68,12 @@ export const changedLines = (diff: DiffLine[]) => {
   const add = diff.filter((d) => d.kind === "add").length, del = diff.filter((d) => d.kind === "del").length;
   return Math.max(add, del);
 };
+
+/** The script last opened in this browser, per game: what 任务脚本's 接着写 goes back to. */
+const LAST = "hgb.dev.last";
+export function lastPlace(game: string): { task: string; step?: string } | null {
+  try { const all = JSON.parse(localStorage.getItem(LAST) ?? "{}") as Record<string, { task: string; step?: string }>; return all[game] ?? null; } catch { return null; }
+}
+export function keepPlace(game: string, task: string, step?: string) {
+  try { const all = JSON.parse(localStorage.getItem(LAST) ?? "{}"); localStorage.setItem(LAST, JSON.stringify({ ...all, [game]: { task, step } })); } catch { /* this visit only */ }
+}

@@ -13,7 +13,6 @@
     radial-gradient(45% 70% at 72% 0%, var(--color-aurora-3) 0, transparent 70%),
     radial-gradient(35% 60% at 100% 10%, var(--color-aurora-4) 0, transparent 70%);
 }
-.shell[data-dev="true"]::before { display: none; }
 
 /* Medium and wide: the row on top. */
 .deskTop {
@@ -60,8 +59,8 @@
 
 .body { flex: 1 1 auto; display: flex; width: 100%; min-height: 0; }
 /* The workbench's 开发 items in a column of their own, on its left. */
-.devSide { flex: 0 0 240px; display: flex; flex-direction: column; padding: 0 var(--space-3) var(--space-4); min-height: 0; overflow-y: auto; }
-.devSide .devGroup { margin-top: 0; }
+.devSide { flex: 0 0 248px; display: flex; flex-direction: column; padding: 4px var(--space-4) var(--space-4) var(--space-6); min-height: 0; }
+.devSide .devGroup { margin-top: 0; padding: 10px; border-radius: var(--radius-xl); background: var(--color-surface); box-shadow: var(--shadow-sm); }
 
 /* 开发 (developers only): a group under the navigation, folded or open. */
 .devGroup { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-3); min-height: 0; overflow-y: auto; }
@@ -75,29 +74,29 @@
 .devItemRow { display: flex; align-items: center; }
 .devItemRow .devItem { flex: 1; min-width: 0; }
 .devItem {
-  display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-pill);
-  color: var(--color-muted); text-decoration: none; font-weight: 500; font-size: 14px; white-space: nowrap;
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-radius: var(--radius-md);
+  color: var(--color-ink); text-decoration: none; font-weight: 500; font-size: 14px; white-space: nowrap;
 }
 .devItem:hover { color: var(--color-ink); background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
-.devItem[aria-current="page"] { background: var(--color-primary-soft); color: var(--color-ink); }
+.devItem[aria-current="page"] { background: var(--color-primary-soft); box-shadow: inset 3px 0 0 var(--color-primary); }
 .devItem[data-within="true"]:not([aria-current]) { color: var(--color-ink); }
 .devLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .devToggle {
-  flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: var(--radius-md); background: none;
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--radius-md); background: none;
   color: var(--color-muted); cursor: pointer;
 }
 .devToggle:hover { background: var(--color-sunken); color: var(--color-ink); }
 .devSubs { display: flex; flex-direction: column; gap: 1px; }
 .devSub {
-  display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 var(--space-3) 0 38px; border-radius: 7px;
+  position: relative; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 var(--space-3) 0 42px; border-radius: var(--radius-sm);
   color: var(--color-muted); font-size: 13px; text-decoration: none; white-space: nowrap;
 }
 .devSub:hover { color: var(--color-ink); background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
 .devSub[aria-current="page"] { background: var(--color-primary-soft); color: var(--color-ink); font-weight: 500; }
 .devSub[data-repo="true"] { color: var(--color-faint); }
-.devDot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-warn); flex: none; }
+.devDot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-ink); flex: none; }
 .devRepo { flex: none; font-size: 12px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--color-sunken); color: var(--color-muted); }
-.devCount { flex: none; font-size: 12px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--color-warn); color: var(--color-on-status); font-weight: 500; }
+.devCount { flex: none; min-width: 20px; box-sizing: border-box; font-size: 12px; line-height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--color-ink); color: var(--color-bg); font-weight: 600; text-align: center; }
 .devHint { padding: 4px var(--space-3) 4px 38px; font-size: var(--text-xs); color: var(--color-faint); }
 /* The rail's floating copy: the same items, a little wider. */
 .devFloat { display: flex; flex-direction: column; gap: 2px; padding: var(--space-1); width: 240px; min-height: 0; flex: 1 1 auto; }
@@ -108,7 +107,7 @@
 /* The workbench fills the main area: its own bar on top, its parts below, no padding of the frame's. */
 .shell[data-dev="true"] .main { padding: 0; gap: 0; height: 100vh; box-sizing: border-box; overflow: hidden; }
 /* The workbench pages switch tiers on this frame's width (spec 七·4: 600 / 1024), since from 1024 the window also holds the 240 group column. */
-.devFrame { container: dev / inline-size; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--color-bg); color: var(--color-ink); }
+.devFrame { container: dev / inline-size; flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--color-ink); }
 
 .shell[data-dev="true"] { height: 100dvh; }
 .shell[data-dev="true"] .main { padding: 0; gap: 0; height: auto; min-height: 0; box-sizing: border-box; overflow: hidden; }

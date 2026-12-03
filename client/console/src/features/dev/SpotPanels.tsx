@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { DevFrame, JudgeCell, Sample, SampleText } from "./api";
-import { searchBox, type Placed } from "./layout";
+import { Icon, Sign, Tile } from "./kit";
+import { placeBox, searchBox, type Placed } from "./layout";
+import { kindHue, kindIcon } from "./verbs";
 import { FrameView } from "./FrameReplay";
 import { halfInside, textMatches } from "./textMatch";
 import s from "./SpotPanels.module.css";
@@ -128,7 +130,7 @@ export function TextPanel({ line, text, region, whole, absent = false, host, onR
         </div>}
       </>}
     <div className={s.btns}>
-      <button type="button" className={`${s.btn} ${s.primary}`} disabled={!sample || busy} onClick={() => void tryIt()}>{busy ? "读字中…" : "在画面上试一下"}</button>
+      <button type="button" className={`${s.btn} ${s.primary}`} disabled={!sample || busy} onClick={() => void tryIt()}>{busy ? "读字中…" : "试一下"}</button>
     </div>
   </div>;
 }
@@ -243,6 +245,38 @@ export function FailPanel({ line, host, onClose }: { line: number; host: FailHos
       {host.keep && <button type="button" className={s.btn} disabled={kept === "busy" || kept === "done"} onClick={() => void keep()}>{kept === "done" ? "已存样本" : kept === "busy" ? "存样本中…" : "存成样本"}</button>}
       <span className={s.grow} />
       <button type="button" className={`${s.btn} ${s.text}`} onClick={host.replay}>完整回放</button>
+    </div>
+  </div>;
+}
+
+/** 元素: where `页面.元素` is on a sample and how it is told, then 改元素; a name the library has not: 框一个. */
+export function ElementPanel({ line, name, view, uses, host, onFrame, onClose }: { line: number; name: string; view: { kind: string; meta: string; src: string | null; box: Placed } | null; uses: number;
+  host: SpotHost; onFrame?: (isNew: boolean) => void; onClose: () => void }) {
+  const [samples] = useSamples(host);
+  const [look, setLook] = useState(0);
+  const [size, setSize] = useState<[number, number] | null>(null);
+  const keys = (e: React.KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } };
+  if (!view) return <div className={s.pop} role="dialog" aria-label={`第 ${line} 行的元素`} tabIndex={-1} onKeyDown={keys}>
+    <div className={s.head}><Sign tone="bad" /><b>没有「{name}」</b><span className={s.grow} /><button type="button" className={s.x} aria-label="关闭" onClick={onClose}>{CLOSE}</button></div>
+    {onFrame && <div className={s.btns}><button type="button" className={`${s.btn} ${s.primary}`} onClick={() => onFrame(true)}><Icon name="frame" size={18} />框一个</button></div>}
+  </div>;
+  // The sample it was cut from, or one that shows its page's name, else the newest; 换一张 goes on from there.
+  const page = name.split(".")[0];
+  const order = samples ? [...samples].sort((a, b) => Number(b.name.includes(page)) - Number(a.name.includes(page))) : [];
+  const sample = order.length ? order[look % order.length] : null;
+  const box = size ? placeBox(view.box, size) : null;
+  return <div className={s.pop} role="dialog" aria-label={`第 ${line} 行的元素`} tabIndex={-1} onKeyDown={keys}>
+    <div className={s.pair}>
+      {sample && <div className={`${s.shot} ${s.elementShot}`}><img src={host.sampleSrc(sample.id)} alt={sample.name} onLoad={(e) => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />
+        {box && size && <span className={s.elementBox} style={pct(box, size[0], size[1])} />}</div>}
+      <div className={s.elementText}>
+        <div className={s.head}><Tile icon={kindIcon(view.kind)} hue={kindHue(view.kind)} size={36} /><b>{name}</b><span className={s.grow} /><button type="button" className={s.x} aria-label="关闭" onClick={onClose}>{CLOSE}</button></div>
+        <span className={s.muted}>{view.meta} · 这段用在 {uses} 行</span>
+        <div className={s.btns}>
+          {onFrame && <button type="button" className={s.btn} onClick={() => onFrame(false)}><Icon name="frame" size={18} />改元素</button>}
+          {order.length > 1 && <button type="button" className={s.btn} onClick={() => setLook(look + 1)}><Icon name="eye" size={18} />换一张看</button>}
+        </div>
+      </div>
     </div>
   </div>;
 }

@@ -5,15 +5,18 @@ import { Popover } from "../../components/ui";
 import { href, leave, Link, match, navigate, usePath } from "../../router";
 import { useConsole } from "../../state/context";
 import { knownTasks, publishWorkbench, useDeveloper } from "../../state/developer";
-import { useNarrow } from "../../shell/useWidth";
+import { useWide } from "../../shell/useWidth";
 import frame from "../../shell/Shell.module.css";
 import { dev, type Capability, type DevMe, type DraftPatch, type DraftSummary, type DraftView, type Obj, type PatchConflict, type SyncResult, type TrialRecord } from "./api";
 import { CONFLICT, DevContext, devPaths, EDIT_CONFLICT, failure, PATCH_CONFLICT, scriptPath, useDev, type Edit } from "./context";
+import { Blank, Icon, Skeleton } from "./kit";
 import { PatchConflicts } from "./PatchConflicts";
 import { onDevRun, useDevRunStream } from "./events";
 import { ConfigPage } from "./ConfigPage";
 import { HomePage, standing } from "./HomePage";
 import { nodeDigest, readDigest, snippets, str, target, tasks, trialDigester } from "./model";
+import { ElementEditor } from "./ElementEditor";
+import { ELEMENT_PATH } from "./element/path";
 import { PagesPage } from "./PagesPage";
 import { PublishPage } from "./PublishPage";
 import { SamplesPage } from "./SamplesPage";
@@ -276,9 +279,9 @@ export function DevWorkbench() {
   }, [game, draft, unsavedTasks, changed, loaded]);
   useEffect(() => () => publishWorkbench(null), []);
   const developer = useDeveloper();
-  const narrow = useNarrow();
-  // The rail (600–1023) floats the same items from its 开发 icon; narrow has no group at all.
-  const tabs = !developer || narrow;
+  const wide = useWide();
+  // From 1024 the group stands in a column of its own; narrower, the parts are a row of pills under the top bar.
+  const tabs = !developer || !wide;
 
   // Old addresses (样本库, 游戏设置, 状态库) land on the part that has them now.
   const moved = redirect(path);
@@ -290,24 +293,24 @@ export function DevWorkbench() {
   const sync = conflicts.length || conflict ? ["冲突", "bad"] : pending > 0 ? ["保存中", "go"] : ["已保存", "ok"];
   const top = (
     <header className={w.top}>
-      {game && <Popover label="切换游戏" plain trigger={<span className={w.topChip}>{gameName} ▾</span>}>
+      {game && <Popover label="切换游戏" plain trigger={<span className={w.topChip}>{gameName}<Icon name="down" size={16} /></span>}>
         {(close) => <div role="listbox" aria-label="游戏" className={w.menu}>
           {games.map(([id, name]) => <button key={id} type="button" role="option" aria-selected={id === game} className={w.menuItem}
             onClick={() => { close(); void switchGame(id); }}>{name}{drafts.some((d) => d.target === id) ? "" : <span className={w.muted}> · 没草稿</span>}</button>)}
         </div>}
       </Popover>}
       {tabs && <nav aria-label="开发工作台" className={w.topNav}>
-        {([["任务", devPaths.home, path === devPaths.home || path.startsWith("/dev/tasks") || path.startsWith("/dev/snippets")],
-          ["素材", devPaths.assets, path.startsWith(devPaths.assets)], ["页面", devPaths.pages, path.startsWith(devPaths.pages)],
+        {([["任务脚本", devPaths.home, path === devPaths.home || path.startsWith("/dev/tasks") || path.startsWith("/dev/snippets")],
+          ["素材", devPaths.assets, path.startsWith(devPaths.assets)], ["界面库", devPaths.pages, path.startsWith(devPaths.pages)],
           ["发布", devPaths.publish, path === devPaths.publish]] as [string, string, boolean][])
-          .map(([label, to, on]) => <Link key={label} to={to} className={w.topTab} aria-current={on ? "page" : undefined}>{label}</Link>)}
+          .map(([label, to, on]) => <Link key={label} to={to} className={w.topTab} aria-current={on ? "page" : undefined}>{label}{to === devPaths.publish && changed > 0 && <span className={w.topCount} aria-label={`${changed} 处改动`}>{changed}</span>}</Link>)}
       </nav>}
       <span className={w.topGrow} />
       {draft && <span className={w.topSync} title={`修订 ${draft.revision}`}>{conflicts.length
         ? <Link to={scriptPath(conflicts[0])} title="别处改过你正在编辑的脚本：去选用哪边" data-tone="bad">冲突{conflicts.length > 1 ? ` ${conflicts.length}` : ""} ›</Link>
         : <span data-tone={sync[1]}>{sync[0]}</span>}</span>}
       <Popover label="当前手机" plain align="end" trigger={<span className={w.topChip}>
-        <span className={w.dotOnline} data-on={phones.find((d) => d.id === device)?.online ? "true" : undefined} />{phones.find((d) => d.id === device)?.name ?? "没有手机"} ▾</span>}>
+        <span className={w.dotOnline} data-on={phones.find((d) => d.id === device)?.online ? "true" : undefined} />{phones.find((d) => d.id === device)?.name ?? "没有手机"}<Icon name="down" size={16} /></span>}>
         {(close) => <div role="listbox" aria-label="手机" className={w.menu}>
           {phones.length ? phones.map((d) => <button key={d.id} type="button" role="option" aria-selected={d.id === device} className={w.menuItem}
             onClick={() => { close(); setDevice(d.id); }}><span className={w.dotOnline} data-on={d.online ? "true" : undefined} />{d.name}
@@ -320,8 +323,9 @@ export function DevWorkbench() {
     </header>
   );
   let body: ReactNode;
-  if (!loaded) body = <div className={w.empty}>正在加载…</div>;
-  else if (!game) body = <div className={w.card}><div className={w.empty}>{problem}</div></div>;
+  if (!loaded) body = <Skeleton rows={8} />;
+  else if (!game) body = <Blank icon="dev" title={problem ?? "没读到"}><button type="button" className={`${w.btn} ${w.primary}`} onClick={() => location.reload()}>再试一次</button></Blank>;
+  else if (problem && !draft) body = <Blank icon="dev" title={problem}><button type="button" className={`${w.btn} ${w.primary}`} onClick={() => void reload()}>再试一次</button></Blank>;
   else body = <>{problem && <div className={w.message}>{problem}</div>}{draft ? route(path) : <NoDraft />}</>;
   /** 用我的: the refused batch again, each conflicting node expected as it is now; 用别处的: dropped (the draft is read already). */
   const resolve = async (mine: boolean) => {
@@ -399,6 +403,7 @@ function route(path: string): ReactNode {
   if ((p = match("/dev/snippets/:id", path))) return <Workspace key="snippets" snippet={p.id} />;
   if ((p = match("/dev/assets/:id", path))) return <SamplesPage id={p.id} />;
   if (path === devPaths.assets) return <SamplesPage />;
+  if (path === ELEMENT_PATH) return <ElementEditor key={location.search} />;
   if (path === devPaths.pages || path.startsWith(`${devPaths.pages}/`)) return <PagesPage />;
   if (path === devPaths.publish) return <PublishPage />;
   if (redirect(path)) return null;
@@ -409,16 +414,13 @@ function NoDraft() {
   const { game, reload } = useDev();
   const [busy, setBusy] = useState(false); const [text, setText] = useState<string | null>(null);
   return (
-    <div className={w.card}>
-      <div className={w.empty}>这个游戏还没有草稿</div>
-      <div style={{ display: "flex", justifyContent: "center", paddingBottom: 24, flexDirection: "column", alignItems: "center", gap: 8 }}>
-        <button type="button" className={`${w.btn} ${w.primary}`} disabled={busy} onClick={async () => {
-          setBusy(true); setText(null);
-          try { await dev.importLatest(game); await reload(); } catch (error) { setText(failure(error)); }
-          setBusy(false);
-        }}>{busy ? "导入中…" : "从仓库导入"}</button>
-        {text && <div className={w.message}>{text}</div>}
-      </div>
-    </div>
+    <Blank icon="list" title="这个游戏还没有草稿">
+      <button type="button" className={`${w.btn} ${w.primary}`} disabled={busy} onClick={async () => {
+        setBusy(true); setText(null);
+        try { await dev.importLatest(game); await reload(); } catch (error) { setText(failure(error)); }
+        setBusy(false);
+      }}>{busy ? "导入中…" : "从仓库导入"}</button>
+      {text && <div className={w.message}>{text}</div>}
+    </Blank>
   );
 }
