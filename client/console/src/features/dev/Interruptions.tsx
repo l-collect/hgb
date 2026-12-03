@@ -24,9 +24,13 @@ export function InterruptionForm({ page, lib, known, taken = [], onSave, onDelet
   onSave: (next: Obj) => void; onDelete?: () => void; onCancel: () => void }) {
   const written = page?.state;
   const [name, setName] = useState(str(page?.name) ?? "");
-  const [byState, setByState] = useState(typeof written === "string" || (!page && known.length > 0));
+  // Told by more than words in one region (字不在, 图, 色, several regions): kept as written unless another way is chosen.
+  const complex = isObj(written) && (Object.keys(written).some((k) => k !== "id" && k !== "text")
+    || new Set(arr(written.text).map((c) => isObj(c) ? JSON.stringify([c.within, c.anchor]) : "")).size > 1);
+  const [mode, setMode] = useState<"keep" | "state" | "text">(complex ? "keep" : typeof written === "string" || (!page && known.length > 0) ? "state" : "text");
   const [stateId, setStateId] = useState(typeof written === "string" ? written : str(known[0]?.id) ?? "");
-  const [words, setWords] = useState(isObj(written) ? arr(written.text).map((c) => (isObj(c) ? str(c.text) : str(c)) ?? "").join("、") : "");
+  const firstWords = isObj(written) ? arr(written.text).map((c) => (isObj(c) ? str(c.text) : str(c)) ?? "").join("、") : "";
+  const [words, setWords] = useState(firstWords);
   const first = isObj(written) ? objs(written.text).find((c) => arr(c.within).length === 4) : undefined;
   const firstWithin = first ? arr(first.within) : undefined;
   // Where the region docks (an element anchor): kept while its numbers are, else what was drawn, else the third it is in.
@@ -44,13 +48,17 @@ export function InterruptionForm({ page, lib, known, taken = [], onSave, onDelet
   const multi = choices.length > 0;
   const choicesOk = !multi || (choices.length >= 2 && choices.every((c) => (idOf(c.id) || idOf(c.name)) && c.name.trim() && c.use)
     && new Set(choices.map((c) => idOf(c.id) || idOf(c.name))).size === choices.length);
-  const ready = name.trim() && (multi ? choicesOk : !!use) && (page || chosen) && (byState ? stateId : list.length > 0 && region.length === 4 && region[2] > 0 && region[3] > 0)
+  const ready = name.trim() && (multi ? choicesOk : !!use) && (page || chosen) && (mode === "keep" || (mode === "state" ? stateId : list.length > 0 && region.length === 4 && region[2] > 0 && region[3] > 0))
     && Number(maximum) >= 1 && Number(maximum) <= 10;
   const submit = () => {
     const id = str(page?.id) ?? uniqueId(chosen, taken, "page");
     // Written in full: a page wait looks for every word within a region, with a confidence to clear. A popup's line
     // is a whole sentence, so any line holding the words counts.
-    const state: Json = byState ? stateId : { id, text: list.map((t) => ({ text: t, minimumConfidence: 0.8, within: region, anchor, contains: true })) };
+    // Words and region as they were: the state is written back as it is. Changed: what each line said besides stays.
+    const same = isObj(written) && words === firstWords && region.join(",") === firstWithin?.join(",") && (!docked || anchor === str(first?.anchor));
+    const old = isObj(written) ? objs(written.text) : [];
+    const state: Json = mode === "state" ? stateId : isObj(written) && (mode === "keep" || same) ? written
+      : { id, text: list.map((t) => ({ ...(old.find((c) => c.text === t) ?? old[0] ?? { minimumConfidence: 0.8, contains: true }), text: t, within: region, anchor })) };
     // What the form does not edit (a snippet's arguments in "with") stays as written; the same snippet keeps them.
     const { maximum: _, with: given, choices: _c, use: _u, ...kept } = page ?? {};
     const builtChoices = choices.map((c) => ({ id: idOf(c.id) || idOf(c.name), name: c.name.trim(), use: c.use }));
@@ -69,10 +77,12 @@ export function InterruptionForm({ page, lib, known, taken = [], onSave, onDelet
       </div>
       <div className={g.f}><span className={g.lb}>认法</span>
         <div className={g.pair}>
-          <label className={g.radio}><input type="radio" checked={!byState} onChange={() => setByState(false)} />文字</label>
-          <label className={g.radio}><input type="radio" checked={byState} disabled={!known.length} onChange={() => setByState(true)} />状态</label>
+          {complex && <label className={g.radio}><input type="radio" checked={mode === "keep"} onChange={() => setMode("keep")} />保持原样</label>}
+          <label className={g.radio}><input type="radio" checked={mode === "text"} onChange={() => setMode("text")} />文字</label>
+          <label className={g.radio}><input type="radio" checked={mode === "state"} disabled={!known.length} onChange={() => setMode("state")} />状态</label>
         </div>
-        {byState ? <select aria-label="状态" value={stateId} onChange={(e) => setStateId(e.target.value)}>
+        {mode === "keep" ? <div className={w.muted}>还有别的条件，原样保留</div>
+          : mode === "state" ? <select aria-label="状态" value={stateId} onChange={(e) => setStateId(e.target.value)}>
           {known.map((s) => <option key={String(s.id)} value={String(s.id)}>{str(s.name) ?? String(s.id)}</option>)}</select>
           : <div className={g.pair}>
             <input aria-label="字" style={{ flex: "2 1 160px" }} value={words} onChange={(e) => setWords(e.target.value)} placeholder="已断开游戏服务器" />
