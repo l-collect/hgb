@@ -156,6 +156,9 @@ export function Drawer(p: DrawerProps) {
     case "report": case "reset": case "flag":
       body = <TextField label={s.kind === "report" ? "事件名" : s.kind === "flag" ? "标志名" : "计数名"} value={argOf(code)?.value ?? ""} p={p} onCommit={(x) => put(setArg(code, plainName(x, "名")))} />;
       break;
+    case "record":
+      body = <Pick label="这一局" value={argOf(code)?.value ?? ""} list={["胜", "败"]} p={p} onChange={(x) => put(`记 ${x}`)} />;
+      break;
     case "raw":
       body = <div className={c.warn}>这一句画板认不出，原样保留。要改请去脚本。</div>;
       break;

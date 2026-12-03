@@ -8,7 +8,7 @@ import { stripComment } from "../settingUse";
 
 export type Kind =
   | "go" | "wait" | "pause" | "launch" | "restart"
-  | "tap" | "drag" | "scan" | "quiz" | "reset" | "flag"
+  | "tap" | "drag" | "scan" | "quiz" | "reset" | "flag" | "record"
   | "if" | "cases"
   | "repeat" | "each" | "exit"
   | "use" | "result" | "stop" | "report"
@@ -26,7 +26,7 @@ export type Group = "run" | "act" | "if" | "loop" | "end" | "raw";
 
 const WORDS: Record<string, Kind> = {
   去: "go", 等: "wait", 启动游戏: "launch", 重启游戏: "restart",
-  点: "tap", 拖: "drag", 扫描: "scan", 答题: "quiz", 清零: "reset", 设标志: "flag",
+  点: "tap", 拖: "drag", 扫描: "scan", 答题: "quiz", 清零: "reset", 设标志: "flag", 记: "record",
   如果: "if", 分情况: "cases", 反复: "repeat", 逐个: "each", 跳出: "exit",
   用: "use", 结果: "result", 停下: "stop", 上报: "report", 流程: "flow",
 };
@@ -36,7 +36,7 @@ export const CLAUSES: Record<string, "yes" | "may" | "no"> = {
 };
 export const GROUP: Record<Kind, Group> = {
   go: "run", wait: "run", pause: "run", launch: "run", restart: "run",
-  tap: "act", drag: "act", scan: "if", quiz: "act", reset: "act", flag: "act",
+  tap: "act", drag: "act", scan: "if", quiz: "act", reset: "act", flag: "act", record: "act",
   if: "if", cases: "if", repeat: "loop", each: "loop", exit: "end",
   use: "end", result: "end", stop: "end", report: "end", flow: "loop", clause: "if", overflow: "if", case: "if", else: "if", raw: "raw",
 };

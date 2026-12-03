@@ -50,11 +50,11 @@ export interface LookCtx {
 }
 
 const ICON: Partial<Record<Kind, string>> = {
-  go: "→", wait: "⏱", pause: "⌛", launch: "▶", restart: "⟲", tap: "☝", drag: "↔", scan: "▦", quiz: "?", reset: "↺", flag: "⚐",
+  go: "→", wait: "⏱", pause: "⌛", launch: "▶", restart: "⟲", tap: "☝", drag: "↔", scan: "▦", quiz: "?", reset: "↺", flag: "⚐", record: "⚖",
   if: "◇", cases: "⑂", repeat: "⟳", each: "⟳", exit: "⤴", use: "⧉", result: "⚑", stop: "■", report: "⇪", flow: "⟳", clause: "◈", raw: "…",
 };
 const TITLE: Partial<Record<Kind, string>> = {
-  go: "去", wait: "等", pause: "等一会", launch: "启动游戏", restart: "重启游戏", drag: "拖", scan: "扫描", quiz: "答题", reset: "清零", flag: "设标志",
+  go: "去", wait: "等", pause: "等一会", launch: "启动游戏", restart: "重启游戏", drag: "拖", scan: "扫描", quiz: "答题", reset: "清零", flag: "设标志", record: "记胜负",
   if: "如果", cases: "分情况", repeat: "反复", each: "逐个", exit: "跳出", use: "片段", result: "结果", stop: "停下", report: "上报", flow: "流程", raw: "原样",
 };
 /** The two exits of a 如果. */
@@ -93,7 +93,7 @@ export function look(s: Stmt, raw: string, ctx: LookCtx): Look {
   const base: Look = { icon: ICON[s.kind] ?? "·", title: TITLE[s.kind] ?? s.word, group: g, body: [], sub: null, right: null, chips, thumb: null };
   const most = sec ? `最多 ${sec}` : null;
   switch (s.kind) {
-    case "go": case "quiz": case "reset": case "report": case "flag": return { ...base, body: [condText(rest) || "—"] };
+    case "go": case "quiz": case "reset": case "report": case "flag": case "record": return { ...base, body: [condText(rest) || "—"] };
     case "wait": return { ...base, body: [condText(cond ?? "") || "—"], sub: most, thumb };
     case "pause": { const v = secondsOf(code)?.value ?? rest; return { ...base, body: v.startsWith("{") ? [] : [`${v} 秒`] }; }
     case "launch": return { ...base, body: ["启动并等到前台"] };

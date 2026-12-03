@@ -36,6 +36,7 @@ export const ITEMS: Item[] = [
   { id: "reset", kind: "reset", group: "act", menu: "act", icon: "↺", label: "清零", hint: "计数归零", make: () => ["清零 计数名"] },
   { id: "quiz", kind: "quiz", group: "act", menu: "act", icon: "?", label: "答题", hint: "看题点答案", make: (c) => [`答题 ${c.quiz}`], when: (c) => !!c.quiz },
   { id: "flag", kind: "flag", group: "act", menu: "act", icon: "⚐", label: "设标志", hint: "流程里做个记号", make: () => ["设标志 标志名"], when: (c) => c.inFlow },
+  { id: "record", kind: "record", group: "act", menu: "act", icon: "⚖", label: "记胜负", hint: "看见结算当场记", make: () => ["记 胜"], when: (c) => c.inFlow },
   { id: "if", kind: "if", group: "if", menu: "if", icon: "◇", label: "如果", hint: "带两条支路", make: (c) => [`如果 ${c.element} 最多 3秒`, `  点 ${c.element}`] },
   { id: "ifText", kind: "if", group: "if", menu: "if", icon: "◇", label: "如果有字", hint: "看区域里的字", make: (c) => [`如果 "文字"@${c.area}`, `  点 "文字"@${c.area}`] },
   { id: "count", kind: "if", group: "if", menu: "if", icon: "◇", label: "如果没满", hint: "计数没到就做", make: () => ["如果 计.计数名 < 3", "  等 1秒"] },
