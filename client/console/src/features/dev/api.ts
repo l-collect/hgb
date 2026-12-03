@@ -30,7 +30,7 @@ export interface Capability { id: string; version: number; inputs: Record<string
 export interface IssueWhere { target?: string | null; task?: string | null; step?: string | null; snippet?: string | null; line?: number | null }
 export interface CheckIssue { location: string; reason: string; where?: IssueWhere | null;
   /** Older servers' mark on an issue that only warns; newer ones list warnings apart ([CheckResult.warnings]). */ severity?: string }
-/** One way a 按设置 goes: [test] equals / contains ([value]), range ([atLeast]..[atMost]), missing (没有值) or otherwise (其他). */
+/** One way a branch on a setting goes: [test] equals / contains ([value]), range ([atLeast]..[atMost]), missing (没有值) or otherwise (其他). */
 export interface SettingCase { test: string; value?: Json; atLeast?: Json; atMost?: Json; line?: number | null; location?: string | null }
 /**
  * One place a setting is read (the engine's SettingUse). [kind]: branch | repeat | until | input | runWhen | trigger.
@@ -240,7 +240,9 @@ export interface MatchResult { score: number; found: boolean; box: number[] | nu
  * The server's match; null when it cannot be asked (an older server, offline) so the page estimates instead, or
  * { refused } with the server's own words when it answered no (区域太大, busy): an estimate then would mislead.
  */
-export async function matchOnServer(req: { target: string; sample: string; template: string; region?: number[] | null; threshold?: number }): Promise<MatchResult | { refused: string } | null> {
+export async function matchOnServer(req: { target: string; sample: string; template: string; region?: number[] | null; threshold?: number;
+  /** An element anchor (`el:ui:右下`): [region] is then a box on 1920×1080, looked for where the phone looks. */
+  anchor?: string }): Promise<MatchResult | { refused: string } | null> {
   try { return await api<MatchResult>("/api/dev/match", { method: "POST", body: { ...req, region: req.region ?? undefined } }); }
   catch (error) {
     if (error instanceof ApiFailure && (error.status === 400 || error.status === 503)) return { refused: error.message };

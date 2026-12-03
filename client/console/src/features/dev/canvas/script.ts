@@ -1,20 +1,22 @@
 /**
  * 画板's reading of a task script: each line a statement (its word, line number and the lines indented under it), the
- * way the engine's compiler reads it (TaskScript.kt: indentation makes the tree, `#` starts a comment except in a colour
- * point, `否则` belongs to the 如果… block right above it). The script text stays the only data: every edit here is a
+ * way the engine's compiler reads it (language v3, TaskScript.kt: indentation makes the tree, `#` starts a comment outside
+ * quotes, `否则` belongs to the 如果 right above it and `用完` to the 反复). The script text stays the only data: every edit here is a
  * change to a few lines of the text, and every line not touched is kept exactly as it was.
  */
 import { stripComment } from "../settingUse";
 
 export type Kind =
-  | "go" | "wait" | "pause" | "longWait" | "launch"
-  | "tap" | "drag" | "scan" | "quiz" | "reset"
-  | "ifSee" | "ifNot" | "ifHas" | "ifRed" | "ifColor" | "cases" | "setting"
-  | "repeat" | "until" | "each" | "exit"
+  | "go" | "wait" | "pause" | "launch" | "restart"
+  | "tap" | "drag" | "scan" | "quiz" | "reset" | "flag"
+  | "if" | "cases"
+  | "repeat" | "each" | "exit"
   | "use" | "result" | "stop" | "report"
-  /** A line of a 分情况 / 按设置 / 扫描网格 block: a case, a value, or a label (有 / 无 / 最后 / 还有). */
+  /** 流程, the lines right under it (入口, 阶段, 完成, 结束, 停, 输了, 跳过, 善后, 标志, 收尾), and a 阶段's 超出. */
+  | "flow" | "clause" | "overflow"
+  /** A line of a 分情况 / 扫描 block: a case, or a label (有 / 最后 / 无). */
   | "case"
-  /** 否则, under the 如果… right above it. */
+  /** 否则 under the 如果 right above it, or 用完 under the 反复. */
   | "else"
   /** A line this reading does not know: shown as it is, edited in the script. */
   | "raw";
@@ -23,27 +25,34 @@ export type Kind =
 export type Group = "run" | "act" | "if" | "loop" | "end" | "raw";
 
 const WORDS: Record<string, Kind> = {
-  去: "go", 等: "wait", 等待: "pause", 长等待: "longWait", 启动游戏: "launch",
-  点: "tap", 点空白: "tap", 拖: "drag", 扫描网格: "scan", 答题: "quiz", 清零: "reset",
-  如果看到: "ifSee", 如果没看到: "ifNot", 如果有: "ifHas", 如果红点: "ifRed", 如果颜色: "ifColor", 分情况: "cases", 按设置: "setting",
-  反复: "repeat", 直到: "until", 逐个: "each", 跳出: "exit",
-  用: "use", 结果: "result", 停下: "stop", 上报: "report",
+  去: "go", 等: "wait", 启动游戏: "launch", 重启游戏: "restart",
+  点: "tap", 拖: "drag", 扫描: "scan", 答题: "quiz", 清零: "reset", 设标志: "flag",
+  如果: "if", 分情况: "cases", 反复: "repeat", 逐个: "each", 跳出: "exit",
+  用: "use", 结果: "result", 停下: "stop", 上报: "report", 流程: "flow",
+};
+/** The lines a 流程 holds, with whether each has statements under it ("may": it can do without). */
+export const CLAUSES: Record<string, "yes" | "may" | "no"> = {
+  入口: "yes", 阶段: "yes", 善后: "yes", 跳过: "yes", 结束: "may", 停: "may", 完成: "no", 输了: "no", 标志: "no", 收尾: "no",
 };
 export const GROUP: Record<Kind, Group> = {
-  go: "run", wait: "run", pause: "run", longWait: "run", launch: "run",
-  tap: "act", drag: "act", scan: "if", quiz: "act", reset: "act",
-  ifSee: "if", ifNot: "if", ifHas: "if", ifRed: "if", ifColor: "if", cases: "if", setting: "if",
-  repeat: "loop", until: "loop", each: "loop", exit: "end",
-  use: "end", result: "end", stop: "end", report: "end", case: "if", else: "if", raw: "raw",
+  go: "run", wait: "run", pause: "run", launch: "run", restart: "run",
+  tap: "act", drag: "act", scan: "if", quiz: "act", reset: "act", flag: "act",
+  if: "if", cases: "if", repeat: "loop", each: "loop", exit: "end",
+  use: "end", result: "end", stop: "end", report: "end", flow: "loop", clause: "if", overflow: "if", case: "if", else: "if", raw: "raw",
 };
 /** Statements whose indented lines are statements again. */
-export const BLOCKS = new Set<Kind>(["ifSee", "ifNot", "ifHas", "ifRed", "ifColor", "repeat", "until", "each"]);
+export const BLOCKS = new Set<Kind>(["if", "repeat", "each", "clause", "overflow"]);
 /** Statements whose indented lines are cases (each with statements under it). */
-export const CASES = new Set<Kind>(["cases", "setting", "scan"]);
-/** The 如果… a 否则 right after belongs to (the engine's ELSE_HEADS). */
-export const ELSE_HEADS = new Set<Kind>(["ifSee", "ifNot", "ifHas", "ifRed", "ifColor"]);
-export const LOOPS = new Set<Kind>(["repeat", "until", "each"]);
-export const BRANCHES = new Set<Kind>([...ELSE_HEADS, ...CASES]);
+export const CASES = new Set<Kind>(["cases", "scan"]);
+/** The word of the second way written right after a block, by the block's kind. */
+export const ELSE_WORD: Partial<Record<Kind, string>> = { if: "否则", repeat: "用完" };
+export const LOOPS = new Set<Kind>(["repeat", "each"]);
+export const BRANCHES = new Set<Kind>(["if", ...CASES]);
+/** A pause (`等 2秒`, `等 {x}秒`) rather than a wait for the screen, as the engine tells them apart. */
+export function isPause(code: string): boolean {
+  const rest = tokens(code).slice(1);
+  return rest.length > 0 && rest.every((t) => !t.quoted && t.at === null && t.text !== "最多") && rest.map((t) => t.text).join("").endsWith("秒");
+}
 
 export interface Stmt {
   /** `L<line>`: the engine's action ids start the same way, so a trial's place finds the node. */
@@ -57,9 +66,9 @@ export interface Stmt {
   /** The line without its indentation and comment. */
   text: string;
   children: Stmt[];
-  /** The 否则 block of a 如果…, when written. */
+  /** The 否则 of a 如果, or the 用完 of a 反复, when written. */
   else?: Stmt;
-  /** The last line of this statement with everything under it (and its 否则). */
+  /** The last line of this statement with everything under it (its 否则 / 用完 too). */
   end: number;
   parent: Stmt | null;
 }
@@ -108,10 +117,15 @@ export function read(text: string): Doc {
   if (error) return { text, lines, roots: [], error, byLine };
 
   const make = (r: Raw, parent: Stmt | null, asCase: boolean): Stmt => {
-    const word = asCase ? (/^("[^"]*"|“[^”]*”|[^\s@]+)/.exec(r.text)?.[0] ?? r.text) : wordOf(r.text);
+    const word = asCase ? (/^("[^"]*"|“[^”]*”|[^\s@]+)/.exec(r.text)?.[0] ?? r.text).replace(/[:：]$/, "") : wordOf(r.text);
     let kind: Kind = asCase ? "case" : WORDS[word] ?? "raw";
+    // Under a 流程: its own lines, and 用 of a phase snippet. At the top of a phase snippet: 阶段 lines.
+    if (!asCase && parent?.kind === "flow") kind = word in CLAUSES ? "clause" : word === "用" ? "use" : "raw";
+    else if (!asCase && !parent && word === "阶段") kind = "clause";
+    else if (!asCase && parent?.kind === "clause" && parent.word === "阶段" && r.text === "超出") kind = "overflow";
+    if (kind === "wait" && isPause(r.text)) kind = "pause";
     // A statement that may not have lines under it, with some, is shown as it is.
-    if (!asCase && kind !== "raw" && r.kids.length && !BLOCKS.has(kind) && !CASES.has(kind)) kind = "raw";
+    if (!asCase && kind !== "raw" && r.kids.length && (!BLOCKS.has(kind) || kind === "clause" && CLAUSES[word] === "no") && !CASES.has(kind) && kind !== "flow") kind = "raw";
     const s: Stmt = { id: `L${r.line}`, line: r.line, indent: r.indent, word, kind, text: r.text, children: [], end: r.line, parent };
     byLine.set(r.line, s);
     if (kind === "raw") s.children = r.kids.map((k) => rawTree(k, s));
@@ -125,13 +139,13 @@ export function read(text: string): Doc {
     s.children = r.kids.map((k) => rawTree(k, s));
     return s;
   };
-  /** Sibling lines: 否则 joins the 如果… above it. */
+  /** Sibling lines: 否则 joins the 如果 above it, 用完 the 反复. */
   const list = (rs: Raw[], parent: Stmt | null): Stmt[] => {
     const out: Stmt[] = [];
     for (const r of rs) {
       const prev = out[out.length - 1];
-      if (r.text.replace(/[:：]$/, "") === "否则" && prev && ELSE_HEADS.has(prev.kind) && !prev.else) {
-        const e: Stmt = { id: `L${r.line}`, line: r.line, indent: r.indent, word: "否则", kind: "else", text: r.text, children: [], end: r.line, parent: prev };
+      if (prev && ELSE_WORD[prev.kind] === r.text && !prev.else) {
+        const e: Stmt = { id: `L${r.line}`, line: r.line, indent: r.indent, word: r.text, kind: "else", text: r.text, children: [], end: r.line, parent: prev };
         byLine.set(r.line, e);
         e.children = list(r.kids, e);
         prev.else = e;
@@ -222,9 +236,7 @@ export function tokens(code: string): Tok[] {
       while (i < code.length && !/\s/.test(code[i]) && code[i] !== "@") i++;
       const word = code.slice(from, i);
       const [a, af, at2] = at();
-      const last = out[out.length - 1];
-      if (!word && a !== null && last && last.at === null) { last.at = a; last.atFrom = af; last.atTo = at2; last.to = at2; }
-      else out.push({ text: word, quoted: false, at: a, from, to: a !== null ? at2 : i, atFrom: af, atTo: at2 });
+      out.push({ text: word, quoted: false, at: a, from, to: a !== null ? at2 : i, atFrom: af, atTo: at2 });
     }
   }
   return out;
@@ -236,100 +248,159 @@ export function withCode(raw: string, code: string): string {
   return p.indent + code + p.tail;
 }
 
-// ---- 最多 N秒 / 最多 N 次 / 最多 N步
+// ---- Numbers: 最多 N秒 / 最多 N 次, and a 流程's 最多 N 局, 最长 N分钟, 连败 N 次停, 无进展 N 轮
 
 export interface Limit { value: string; unit: string; from: number; to: number; valueFrom: number; valueTo: number; spaced: boolean }
-/** Every `最多 …` of [code]. */
-export function limits(code: string): Limit[] {
+const NUMBER = /^([0-9]+(?:\.[0-9]+)?|\{[^{}]*\})$/;
+/** Every `[word] N unit` of [code], the number and its unit put together from the words as the engine does (`{x | 3} 次`). */
+export function numbersAfter(code: string, word: string, units: string[]): Limit[] {
   const toks = tokens(code); const out: Limit[] = [];
   for (let i = 0; i < toks.length; i++) {
-    const t = toks[i];
-    if (t.quoted || t.at !== null || t.text !== "最多") continue;
-    let j = i + 1; let joined = toks[j]?.text ?? ""; const first = toks[j];
-    if (!first || first.quoted) continue;
-    while (joined.startsWith("{") && !joined.includes("}") && toks[j + 1]) { j++; joined += toks[j].text; }
-    const m = /^([0-9]+(?:\.[0-9]+)?|\{[^{}]*\})(秒|次|步)?$/.exec(joined);
-    if (!m) continue;
-    if (m[2]) {
-      const vTo = toks[j].to - m[2].length;
-      out.push({ value: m[1], unit: m[2], from: t.from, to: toks[j].to, valueFrom: first.from, valueTo: vTo, spaced: false });
-    } else {
-      const u = toks[j + 1];
-      if (!u || u.quoted || !["秒", "次", "步"].includes(u.text)) continue;
-      out.push({ value: m[1], unit: u.text, from: t.from, to: u.to, valueFrom: first.from, valueTo: toks[j].to, spaced: true });
+    if (toks[i].quoted || toks[i].at !== null || toks[i].text !== word) continue;
+    let joined = "";
+    for (let j = i + 1; j < toks.length && !toks[j].quoted && toks[j].at === null; j++) {
+      joined += toks[j].text;
+      const unit = units.find((u) => joined.endsWith(u));
+      if (!unit) continue;
+      const value = joined.slice(0, -unit.length);
+      if (NUMBER.test(value)) {
+        const spaced = toks[j].text === unit;
+        const valueTo = spaced ? toks[j - 1].to : toks[j].to - unit.length;
+        out.push({ value: code.slice(toks[i + 1].from, valueTo), unit, from: toks[i].from, to: toks[j].to, valueFrom: toks[i + 1].from, valueTo, spaced });
+      }
+      break;
     }
   }
   return out;
 }
+/** Every `最多 …` of [code]. */
+export const limits = (code: string): Limit[] => numbersAfter(code, "最多", ["秒", "次", "局", "轮", "胜"]);
 export const limitOf = (code: string, unit: string) => limits(code).find((l) => l.unit === unit) ?? null;
-/** [code] with its `最多 …unit` set to [value] (added at the end when missing), or taken away (null). */
+/** [code] with the number [l] set to [value], or taken away with its word (null). */
+export function setNumber(code: string, l: Limit, value: string | null): string {
+  return value === null ? code.slice(0, l.from).replace(/\s+$/, "") + code.slice(l.to) : code.slice(0, l.valueFrom) + value + code.slice(l.valueTo);
+}
+/** [code] with its `最多 …unit` set to [value] (added when missing: before 直到, else at the end), or taken away (null). */
 export function setLimit(code: string, unit: string, value: string | null): string {
   const l = limitOf(code, unit);
-  if (!l) return value === null ? code : `${code} 最多 ${value}${unit === "次" ? " " : ""}${unit}`;
-  if (value === null) { const before = code.slice(0, l.from).replace(/\s+$/, ""); return before + code.slice(l.to); }
-  return code.slice(0, l.valueFrom) + value + code.slice(l.valueTo);
+  if (l) {
+    const next = setNumber(code, l, value);
+    // `计 名` counts for 最多 N 次: without it, it goes too.
+    if (value !== null || unit !== "次") return next;
+    const toks = tokens(next); const i = toks.findIndex((t) => !t.quoted && t.text === "计");
+    return i < 0 ? next : next.slice(0, toks[i].from).replace(/\s+$/, "") + next.slice(toks[i + 1]?.to ?? toks[i].to);
+  }
+  if (value === null) return code;
+  const add = `最多 ${value}${unit === "秒" ? "" : " "}${unit}`;
+  const until = tokens(code).find((t) => !t.quoted && t.at === null && t.text === "直到");
+  return until ? `${code.slice(0, until.from)}${add} ${code.slice(until.from)}` : `${code} ${add}`;
 }
 
-// ---- The parts most statements have
+// ---- Conditions and targets: names of the UI library, or `"文字"@区域名`
+
+/** Where a statement's condition ends: at its limits and options. */
+const COND_END = new Set(["最多", "看刚才"]);
+const PHASE_END = new Set(["可停", "最多", "记", "轮末", "类"]);
+export interface Span { value: string; from: number; to: number }
+/**
+ * The condition of [s]'s line as written: after 等 / 如果, after a case's or a 流程 line's name, after 直到 in a 反复. Null
+ * where the line has none (`其他`, 入口, a 反复 without 直到).
+ */
+export function condOf(s: Pick<Stmt, "kind" | "word">, code: string): Span | null {
+  const toks = tokens(code);
+  const plain = (t: Tok | undefined, w: Set<string>) => !!t && !t.quoted && t.at === null && w.has(t.text);
+  let from = 1, end = toks.length;
+  if (s.kind === "repeat") { const i = toks.findIndex((t) => plain(t, new Set(["直到"]))); if (i < 0) return null; from = i + 1; }
+  else if (s.kind === "clause") {
+    if (!["阶段", "完成", "结束", "停"].includes(s.word)) return null;
+    from = 2;
+    if (s.word === "阶段") { const i = toks.findIndex((t, k) => k >= 2 && plain(t, PHASE_END)); if (i >= 0) end = i; }
+    else if (s.word !== "完成" && toks.at(-1)?.quoted && toks.at(-1)!.at === null) end = toks.length - 1;
+  } else if (s.kind === "wait" || s.kind === "if") { const i = toks.findIndex((t) => plain(t, COND_END)); if (i >= 0) end = i; }
+  else if (s.kind !== "case") return null;
+  // A limit may be written first (`等 最多 8秒 页.a`): the condition is what follows it.
+  if (from === end && plain(toks[from], new Set(["最多"]))) {
+    while (plain(toks[from], new Set(["最多"]))) { const l = limits(code).find((x) => x.from === toks[from].from); if (!l) return null; from = toks.findIndex((t) => t.from >= l.to); if (from < 0) return null; }
+    const next = toks.findIndex((t, k) => k >= from && plain(t, s.kind === "clause" ? PHASE_END : COND_END));
+    end = next < 0 ? toks.length : next;
+  }
+  if (from >= end) return null;
+  const a = toks[from].from, b = toks[end - 1].to;
+  return { value: code.slice(a, b), from: a, to: b };
+}
+/** A condition of one thing, taken apart: `[没] 名字` or `[没] "文字"@区域 [整段]`; null for more than one, settings and counters. */
+export interface OneCond { not: boolean; name: string | null; text: string | null; at: string | null; whole: boolean }
+export function oneCond(cond: string): OneCond | null {
+  const toks = tokens(cond);
+  const not = !!toks[0] && !toks[0].quoted && toks[0].text === "没";
+  const rest = not ? toks.slice(1) : toks;
+  const whole = rest.length === 2 && rest[0].quoted && !rest[1].quoted && rest[1].text === "整段";
+  if (!rest.length || rest.length > 1 && !whole) return null;
+  const t = rest[0];
+  if (t.quoted) return t.at === null ? null : { not, name: null, text: t.text, at: t.at, whole };
+  if (t.at !== null || /^(设置|计|标志|见过)\./.test(t.text)) return null;
+  return { not, name: t.text, text: null, at: null, whole: false };
+}
+export const writeCond = (x: OneCond) => `${x.not ? "没 " : ""}${x.name ?? `${quote(x.text ?? "")}@${x.at ?? ""}${x.whole ? " 整段" : ""}`}`;
+/** What a 点 / 拖 line is aimed at: `页面.元素`, `页面.列表 里的 "文字"`, `页面.列表 第 N 项`, `"文字"@区域`, `命中格`. */
+export function targetOf(code: string): (Span & { one: OneCond | null }) | null {
+  const toks = tokens(code); const t = toks[1];
+  if (!t) return null;
+  let last = t;
+  if (toks[2] && !toks[2].quoted && toks[2].text === "里的" && toks[3]) last = toks[3];
+  else if (toks[2] && /^第\d+项$/.test(toks[2].text)) last = toks[2];
+  else if (toks[2]?.text.startsWith("第")) last = toks.slice(2, 5).find((x) => x.text.endsWith("项")) ?? t;
+  const value = code.slice(t.from, last.to);
+  return { value, from: t.from, to: last.to, one: last === t && t.text !== "命中格" ? oneCond(value) : null };
+}
+export const putSpan = (code: string, at: { from: number; to: number }, value: string) => code.slice(0, at.from) + value + code.slice(at.to);
+/** Text in quotes, with the marks that do not end it: what holds a `"` goes in “…” when it can. */
+export const quote = (text: string) => { const x = text.replace(/[\r\n]+/g, " "); return !x.includes("\"") ? `"${x}"` : !x.includes("”") ? `“${x}”` : `"${x.replace(/"/g, "")}"`; };
 
 /** The first `@…` of [code] (where to look). */
-export function regionOf(code: string): { value: string; from: number; to: number } | null {
+export function regionOf(code: string): Span | null {
   const t = tokens(code).find((x) => x.at !== null);
   return t ? { value: t.at!, from: t.atFrom, to: t.atTo } : null;
 }
 export function setRegion(code: string, value: string): string {
   const r = regionOf(code);
-  if (r) return code.slice(0, r.from) + value + code.slice(r.to);
-  return code;
+  return r ? putSpan(code, r, value) : code;
 }
-/** `图 name@region [0.8]`: the template, where, and how alike it has to be. */
-export function imageOf(code: string): { name: string; nameFrom: number; nameTo: number; region: string | null; threshold: string | null; thFrom: number; thTo: number } | null {
+/** The first quoted text that stands alone (结果, 停下, 收尾, the reason of 结束 and 停), else the first one. */
+export function quotedOf(code: string): (Span & { close: string }) | null {
   const toks = tokens(code);
-  const i = toks.findIndex((t) => !t.quoted && t.at === null && t.text === "图");
-  const n = i >= 0 ? toks[i + 1] : undefined;
-  if (!n || n.quoted) return null;
-  const nameTo = n.from + n.text.length;
-  const th = toks[i + 2];
-  const threshold = th && !th.quoted && th.at === null && /^(0?\.\d+|1(?:\.0+)?)$/.test(th.text) ? th : null;
-  return { name: n.text, nameFrom: n.from, nameTo, region: n.at, threshold: threshold?.text ?? null, thFrom: threshold?.from ?? n.to, thTo: threshold?.to ?? n.to };
+  const t = toks.find((x) => x.quoted && x.at === null) ?? toks.find((x) => x.quoted);
+  return t ? { value: t.text, from: t.from + 1, to: t.from + 1 + t.text.length, close: code[t.from] === "“" ? "”" : "\"" } : null;
 }
-export function setImage(code: string, name: string): string {
-  const im = imageOf(code); if (!im) return code;
-  return code.slice(0, im.nameFrom) + name + code.slice(im.nameTo);
-}
-export function setThreshold(code: string, value: string | null): string {
-  const im = imageOf(code); if (!im) return code;
-  if (im.threshold === null) return value === null ? code : code.slice(0, im.thFrom) + " " + value + code.slice(im.thFrom);
-  if (value === null) return code.slice(0, im.thFrom).replace(/\s+$/, "") + code.slice(im.thTo);
-  return code.slice(0, im.thFrom) + value + code.slice(im.thTo);
-}
-/** The first quoted text. */
-export function quotedOf(code: string): { value: string; from: number; to: number } | null {
-  const t = tokens(code).find((x) => x.quoted);
-  if (!t) return null;
-  return { value: t.text, from: t.from + 1, to: t.from + 1 + t.text.length };
-}
+/** Only the mark that ends the text is left out of [value]: “” inside "…" are text. */
 export function setQuoted(code: string, value: string): string {
-  const q = quotedOf(code); if (!q) return code;
-  return code.slice(0, q.from) + value.replace(/["“”]/g, "") + code.slice(q.to);
+  const q = quotedOf(code);
+  return q ? putSpan(code, q, value.split(q.close).join("").replace(/[\r\n]+/g, " ")) : code;
 }
-/** The word right after the statement word (去 页面 / 用 片段 / 按设置 x / 清零 名). */
-export function argOf(code: string): { value: string; from: number; to: number } | null {
+/** The word right after the statement word (去 页面 / 用 片段 / 清零 名 / 阶段 名). */
+export function argOf(code: string): Span | null {
   const t = tokens(code)[1];
   return t ? { value: t.text, from: t.from + (t.quoted ? 1 : 0), to: t.from + (t.quoted ? 1 : 0) + t.text.length } : null;
 }
 export function setArg(code: string, value: string): string {
   const a = argOf(code);
-  return a ? code.slice(0, a.from) + value + code.slice(a.to) : `${code} ${value}`;
+  return a ? putSpan(code, a, value) : `${code} ${value}`;
 }
-/** `等待 2秒` / `长等待 300秒`: the seconds as written (a number or `{x}`). */
-export function secondsOf(code: string): { value: string; from: number; to: number } | null {
-  const m = /^(\S+\s+)(\S+?)(\s*秒)\s*$/.exec(code);
+/** `等 2秒`: the seconds as written (a number or `{x}`). */
+export function secondsOf(code: string): Span | null {
+  const m = /^(等\s+)(.+?)(\s*秒)\s*$/.exec(code);
   return m ? { value: m[2], from: m[1].length, to: m[1].length + m[2].length } : null;
 }
 export function setSeconds(code: string, value: string): string {
   const s = secondsOf(code);
-  return s ? code.slice(0, s.from) + value + code.slice(s.to) : `${wordOf(code)} ${value}秒`;
+  return s ? putSpan(code, s, value) : `等 ${value}秒`;
+}
+/** The one setting a 分情况 is told apart by (`名 设置.x = 值` on every line that has a condition); null when it looks at the screen. */
+export function settingOfCases(s: Stmt): string | null {
+  if (s.kind !== "cases") return null;
+  const conds = s.children.map((k) => condOf(k, k.text)).filter((x): x is Span => !!x);
+  const fields = conds.map((x) => /^(?:没\s+)?设置\.([^=!<>\s]+)/.exec(x.value)?.[1]);
+  return fields.length && fields.every((f) => f && f === fields[0]) ? fields[0]! : null;
 }
 
 // ---- Edits: a few lines of the text changed, the rest kept
@@ -352,7 +423,7 @@ export function setCode(text: string, n: number, code: string): string {
 
 /**
  * Where a new statement goes. after: right after line [line] and all under it, at that line's own indentation (after a
- * case: one more case). first: first under [parent] (a block, a case, or with "else" its 否则, written when missing).
+ * case: one more case). first: first under [parent] (a block, a case, or with "else" its 否则 / 用完, written when missing).
  * top: first of the script.
  */
 export type Place =
@@ -367,6 +438,25 @@ function innerIndent(doc: Doc, s: Stmt): number {
   const any = allStmts(doc).find((x) => x.parent && x.indent > x.parent.indent);
   return s.indent + (any ? any.indent - any.parent!.indent : 2);
 }
+/** Whether a line [code] may stand right under [parent] (null: the top), as the engine reads the tree. */
+export function fits(doc: Doc, parent: Stmt | null, code: string): boolean {
+  const word = wordOf(code);
+  // A 流程 is the whole step: only lines that record before it, only 结果 after it.
+  if (!parent && doc.roots.some((r) => r.kind === "flow")) return ["结果", "清零", "上报"].includes(word);
+  if (parent?.kind === "flow") return word in CLAUSES || word === "用";
+  if (!parent && doc.roots.length && doc.roots.every((r) => r.kind === "clause")) return word === "阶段";
+  if (word in CLAUSES || word === "流程") return !parent && (word === "流程" || !doc.roots.length && word === "阶段");
+  if (code === "超出") return parent?.kind === "clause" && parent.word === "阶段";
+  if (word === "否则" || word === "用完") return false;
+  return !parent || parent.kind === "case" || parent.kind === "else" || parent.kind === "clause" && CLAUSES[parent.word] !== "no" || BLOCKS.has(parent.kind) && parent.kind !== "clause";
+}
+/** What holds the lines a [place] puts a statement among: undefined when there is no such place. */
+export function holderOf(doc: Doc, place: Place): Stmt | null | undefined {
+  if (place.kind === "top" || place.kind === "first" && place.parent === null) return null;
+  if (place.kind === "after") { const s = doc.byLine.get(place.line); return s ? s.kind === "else" ? s : s.parent : undefined; }
+  return doc.byLine.get(place.parent!);
+}
+
 const pad = (n: number) => " ".repeat(n);
 const isComment = (l: string) => /^\s*#/.test(l);
 /**
@@ -389,6 +479,12 @@ export function insert(text: string, place: Place, block: string[]): { text: str
 function insertLines(text: string, place: Place, block: string[]): { text: string; line: number } {
   const doc = read(text);
   if (doc.error) return { text, line: 0 };
+  const holder = holderOf(doc, place);
+  const firstCode = block.map((l) => splitLine(l).code).find((x) => x) ?? "";
+  // After the 流程 only 结果 (before it 清零 and 上报 too).
+  const flow = holder === null ? doc.roots.find((r) => r.kind === "flow") : undefined;
+  if (flow && place.kind === "after" && place.line >= flow.line && wordOf(firstCode) !== "结果") return { text, line: 0 };
+  if (holder === undefined || !(holder && CASES.has(holder.kind)) && !fits(doc, holder, firstCode)) return { text, line: 0 };
   const rootIndent = doc.roots[0]?.indent ?? 0;
   if (place.kind === "top" || (place.kind === "first" && place.parent === null)) {
     // First of the script: before its first statement (comments at the top stay on top).
@@ -403,7 +499,7 @@ function insertLines(text: string, place: Place, block: string[]): { text: strin
   if (place.kind === "after") {
     const s = doc.byLine.get(place.line);
     if (!s) return { text, line: 0 };
-    // After a 否则: last in it. After anything else (a case too): next to it, at its own indentation.
+    // After a 否则 / 用完: last in it. After anything else (a case too): next to it, at its own indentation.
     if (s.kind === "else") { const ind = innerIndent(doc, s); return { text: splice(text, s.end + 1, s.end, indented(block, ind)), line: s.end + 1 }; }
     return { text: splice(text, s.end + 1, s.end, indented(block, s.indent)), line: s.end + 1 };
   }
@@ -415,7 +511,7 @@ function insertLines(text: string, place: Place, block: string[]): { text: strin
       return { text: splice(text, parent.else.line + 1, parent.else.line, indented(block, ind)), line: parent.else.line + 1 };
     }
     const ind = innerIndent(doc, parent);
-    const lines = [pad(parent.indent) + "否则", ...indented(block, ind)];
+    const lines = [pad(parent.indent) + (ELSE_WORD[parent.kind] ?? "否则"), ...indented(block, ind)];
     return { text: splice(text, parent.end + 1, parent.end, lines), line: parent.end + 2 };
   }
   const ind = innerIndent(doc, parent);
@@ -440,7 +536,8 @@ export function removeProblem(doc: Doc, line: number): string | null {
   const s = doc.byLine.get(line);
   if (!s) return "找不到这一句";
   const p = s.parent;
-  if (p && (p.kind === "repeat" || p.kind === "each") && p.children.length === 1 && p.children[0] === s) return `「${p.word}」里至少要留一句`;
+  if (p && (BLOCKS.has(p.kind) || p.kind === "else" && p.word === "用完") && (p.kind !== "clause" || CLAUSES[p.word] === "yes") && p.kind !== "if" && p.children.length === 1 && p.children[0] === s) return `「${p.word}」里至少要留一句`;
+  if (p?.kind === "clause" && p.word === "阶段" && s.kind !== "overflow" && p.children.filter((k) => k.kind !== "overflow").length === 1) return "「阶段」里至少要留一句";
   if (s.kind === "case" && p && p.children.length === 1) return `「${p.word}」至少要留一种情况`;
   return null;
 }
@@ -448,7 +545,8 @@ export function removeProblem(doc: Doc, line: number): string | null {
 export function duplicate(text: string, line: number): { text: string; line: number } {
   const doc = read(text);
   const s = doc.byLine.get(line);
-  if (!s || doc.error || s.kind === "else") return { text, line: 0 };
+  // What may stand once only, or not under the same name, has no copy.
+  if (!s || doc.error || s.kind === "else" || s.kind === "overflow" || s.kind === "flow" || s.kind === "clause" || s.kind === "case" && s.parent?.kind === "scan") return { text, line: 0 };
   const lines = doc.lines.slice(s.line - 1, s.end);
   return { text: splice(text, s.end + 1, s.end, lines), line: s.end + 1 };
 }
@@ -459,14 +557,21 @@ export function move(text: string, line: number, place: Place): { text: string; 
   if (!s || doc.error || s.kind === "case" || s.kind === "else") return { text, line: 0 };
   if (place.kind === "after" && place.line >= s.line && place.line <= s.end) return { text, line: 0 };
   if (place.kind === "first" && place.parent !== null && place.parent >= s.line && place.parent <= s.end) return { text, line: 0 };
+  // Where it already stands: nothing moves, not even the blank lines around it.
+  const owner = s.parent, list = owner ? owner.children : doc.roots, i = list.indexOf(s);
+  const here = place.kind === "after" ? i > 0 && list[i - 1].line === place.line
+    : i === 0 && holderOf(doc, place) === (owner?.kind === "else" ? owner.parent : owner) && (place.kind === "first" && place.branch === "else") === (owner?.kind === "else");
+  if (here) return { text, line: s.line };
   const lead = leadOf(doc, s);
   const block = doc.lines.slice(lead - 1, s.end);
   const without = splice(text, lead, s.end, []);
-  if (!read(without).roots.length && place.kind !== "after") return { text: [...block, ...without.split("\n")].join("\n").replace(/\n$/, text.endsWith("\n") ? "\n" : ""), line: 1 + s.line - lead };
+  // The only statement there is: the top is where it stands.
+  if (!read(without).roots.length) return { text, line: s.line };
   const shift = (n: number) => n > s.end ? n - (s.end - lead + 1) : n;
   const moved: Place = place.kind === "after" ? { kind: "after", line: shift(place.line) }
     : place.kind === "first" ? { ...place, parent: place.parent === null ? null : shift(place.parent) } : place;
   const put = insertLines(without, moved, block);
+  if (!put.line) return { text, line: 0 };
   return { text: put.text, line: put.line + (s.line - lead) };
 }
 

@@ -11,8 +11,8 @@ import type { Slot } from "../settingUse";
 /** The widgets, in the order the type picker shows them, with what each is read as in a script. */
 export const TYPES: { widget: string; label: string; hint: string; glyph: string }[] = [
   { widget: "NUMBER", label: "数值", hint: "{x} 读次数、秒", glyph: "#" },
-  { widget: "SWITCH", label: "开关", hint: "按设置 开 / 关", glyph: "开" },
-  { widget: "SINGLE_CHOICE", label: "单选", hint: "按设置 每项一支", glyph: "◉" },
+  { widget: "SWITCH", label: "开关", hint: "如果 设置.x = 开", glyph: "开" },
+  { widget: "SINGLE_CHOICE", label: "单选", hint: "分情况 每项一支", glyph: "◉" },
   { widget: "MULTI_CHOICE", label: "多选", hint: "逐个 / 包含", glyph: "☰" },
   { widget: "RANGE", label: "滑块", hint: "有范围和步长的数", glyph: "⇔" },
   { widget: "TIME", label: "时间", hint: "几点几分", glyph: "时" },
@@ -78,7 +78,7 @@ export function numberPreset(slot: Slot | null, n: number | null, unit: string):
 }
 /** A name for a number by what it counts (settingUse's roles). */
 export function labelForRole(role: string): string {
-  return ({ 反复次数: "打几轮", 直到次数: "最多几次", 点击次数: "点几次", 等待秒数: "等几秒", 最多秒数: "最多等几秒", 看门狗秒数: "最长等几秒" } as Record<string, string>)[role] ?? "";
+  return ({ 反复次数: "打几轮", 点击次数: "点几次", 等待秒数: "等几秒", 最多秒数: "最多等几秒", 最长分钟: "最长几分钟", 连败次数: "连败几次停", 最多局数: "打几局", 最多轮数: "刷几轮", 最多胜数: "胜几场" } as Record<string, string>)[role] ?? "";
 }
 
 /** A value as the player reads it: 开 / 关, an option's label, a list, a date span. */

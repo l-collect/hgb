@@ -17,7 +17,8 @@ export const ownerOfStep = (step: Obj): OwnerKey => str(step.use) ? snippetKey(s
 
 /**
  * Where an action came from, outermost first: L83.L4 is line 4 of the snippet that line 83 calls (用 …); L3w~lost.L1p
- * ran in an interruption page met on line 3, said as line 3. Unrolled lines (L24_1_1f) are their line.
+ * ran in an interruption page met on line 3, said as line 3. Unrolled lines (L24_1_1f) are their line; a phase snippet's
+ * line inlined into a flow (L5_u12_3w) is line 12, where the flow says 用, then line 5 of that snippet.
  */
 export function placeOf(trace: DevTrace, task: TaskDef, scriptOf: (key: OwnerKey) => string | undefined): { key: OwnerKey; line: number }[] {
   const step = task.steps.find((st) => st.id === trace.step);
@@ -25,10 +26,16 @@ export function placeOf(trace: DevTrace, task: TaskDef, scriptOf: (key: OwnerKey
   let key = ownerOfStep(step);
   const out: { key: OwnerKey; line: number }[] = [];
   for (const part of trace.action.split(".")) {
-    const m = /^L(\d+)/.exec(part);
+    const m = /^L(\d+)(?:_u(\d+)_\d+)?/.exec(part);
     if (!m) break;
-    const line = Number(m[1]);
+    let line = Number(m[2] ?? m[1]);
     out.push({ key, line });
+    if (m[2]) {
+      const phases = /^\s*用\s+([^\s#]+)/.exec((scriptOf(key) ?? "").split("\n")[line - 1] ?? "");
+      if (!phases) break;
+      key = snippetKey(phases[1]); line = Number(m[1]);
+      out.push({ key, line });
+    }
     if (part.includes("~")) break;
     const called = /^\s*用\s+([^\s#]+)/.exec((scriptOf(key) ?? "").split("\n")[line - 1] ?? "");
     if (!called) break;
@@ -58,13 +65,6 @@ export function plain(reason: string | undefined): string {
   return `${seconds} 秒没等到：${parts.join("；") || m[2]}`;
 }
 
-/** The regions a failed wait looked in and missed, to draw on the screen it stopped on. */
-export function missed(trace: Obj | undefined): number[][] {
-  if (!trace || !Array.isArray(trace.conditions)) return [];
-  return objs(trace.conditions).filter((c) => c.pass === false && !String(c.state ?? "").startsWith("interruption:") && Array.isArray(c.within))
-    .map((c) => (c.within as Json[]).map(Number));
-}
-
 /** Test values to run with: the recommended ones, then each choice of a single-choice setting changed from them (named by that one change). */
 export function testValues(fields: Obj[]): [string, Obj][] {
   if (!fields.length) return [["无配置项", {}]];
@@ -79,7 +79,7 @@ export function testValues(fields: Obj[]): [string, Obj][] {
 }
 
 /** A failed condition of a wait, to draw on the screen it stopped on: where (screen or reference pixels) and what it scored. */
-export interface MissBox { box: number[]; screen: boolean; label: string }
+export interface MissBox { box: number[]; screen: boolean; anchor?: string; label: string }
 export function missBoxes(trace: Obj | undefined): MissBox[] {
   if (!trace || !Array.isArray(trace.conditions)) return [];
   return objs(trace.conditions).filter((c) => c.pass === false && !String(c.state ?? "").startsWith("interruption:")).flatMap((c) => {
@@ -87,7 +87,7 @@ export function missBoxes(trace: Obj | undefined): MissBox[] {
     const box = (screen ? c.screenBox as Json[] : Array.isArray(c.within) ? c.within as Json[] : []).map(Number);
     if (box.length !== 4) return [];
     const what = str(c.expect) ?? "";
-    return [{ box, screen, label: typeof c.score === "number" ? `${what} · ${c.score.toFixed(2)}` : what }];
+    return [{ box, screen, anchor: str(c.anchor), label: typeof c.score === "number" ? `${what} · ${c.score.toFixed(2)}` : what }];
   });
 }
 

@@ -1,32 +1,26 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { halfInside, textMatches } from "./textMatch";
 import { ask } from "../../components/Confirm";
-import { Chips, SegmentTabs, Stepper, ui } from "../../components/ui";
+import { SegmentTabs, Stepper, ui } from "../../components/ui";
 import { navigate, useQuery } from "../../router";
 import { DriftGuide, parseDrift, type DriftFocus } from "./DriftGuide";
 import { dev, follow, type Sample, type Template } from "./api";
 import { failure, useDev } from "./context";
 import { clock } from "./HomePage";
-import { isObj, nodeDigest, resources, snippets, str, target, tasks } from "./model";
-import { pixelsOf, colorAt, colorLine, validSetName, worstOf, type ColorAnchor, type ColorPick } from "./colors";
+import { isObj, nodeDigest, resources, target } from "./model";
+import { pixelsOf, colorAt, colorElement, validSetName, worstOf, type ColorPick } from "./colors";
+import { atText, searchBox, thirdOf, toRefBox, type Size } from "./layout";
+import { areasAround, AreaPick, uiLibOf, type UiLib } from "./library";
 import { useDevice, useInsert, wbPaths } from "./wb";
 import { useDevRun } from "./events";
-import { ConditionOut, type CondKind } from "./sentence";
+import { ConditionOut } from "./sentence";
 import w from "./Wb.module.css";
 import m from "./Samples.module.css";
 
 type Kind = "samples" | "templates" | "colors";
 type Tool = "region" | "template" | "color" | "offset" | "private";
 const TOOLS: [Tool, string][] = [["region", "框区域"], ["template", "裁模板"], ["color", "取色"], ["offset", "量偏移"], ["private", "打码"]];
-const ANCHORS: [ColorAnchor, string][] = [["auto", "自动"], ["left", "贴左"], ["center", "居中"], ["right", "贴右"]];
-const ANCHOR_PREFIX: Record<ColorAnchor, string> = { auto: "", left: "左:", center: "中:", right: "右:" };
 const overlaps = (a: number[], b: number[]) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
-/** Where a sample of another size puts what is at x on [ref]: scaled by height, docked as the anchor says (ScreenLayout). */
-const shiftsOf = (ref: Sample, other: Sample, anchor: ColorAnchor) => {
-  const s = other.height / Math.max(1, ref.height); const dW = other.width - ref.width * s;
-  const all = anchor === "left" ? [0] : anchor === "center" ? [dW / 2] : anchor === "right" ? [dW] : Math.abs(dW) < 1 ? [0] : [dW / 2, 0, dW];
-  return { s, shifts: all };
-};
 type Verdict = { id: string; name: string; hit: boolean | null; worst?: number | null };
 /** 素材: samples, templates and colour sets; on a sample the tools make a condition, checked on every sample, then 插到 the line. */
 export function SamplesPage({ id }: { id?: string }) {
@@ -51,7 +45,6 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
   const [showTexts, setShowTexts] = useState(true);
   const [rect, setRect] = useState<number[] | null>(null);
   const [points, setPoints] = useState<[number, number][]>([]);
-  const [anchor, setAnchor] = useState<ColorAnchor>("auto");
   const [made, setMade] = useState<Template | null>(null);
   const [text, setText] = useState<[string, boolean] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -81,10 +74,11 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
   const dropVerify = () => { verifies.current++; setTried(null); setBusy((b) => (b === "verify" ? null : b)); };
   useEffect(() => { setRect(null); setPoints([]); setMade(null); dropVerify(); }, [id]);
   useEffect(() => { setPoints([]); setMade(null); dropVerify(); if (tool !== "color") setPicks([]); }, [tool]);
-  useEffect(() => { dropVerify(); }, [rect, picks, tolerance, anchor]);
+  useEffect(() => { dropVerify(); }, [rect, picks, tolerance]);
   const sample = list?.find((x) => x.id === id) ?? list?.[0];
   const keep = insert?.keep ?? "";
   const open = (sid: string) => navigate(wbPaths.asset(sid) + keep);
+  const lib = useMemo(() => uiLibOf(draft?.body, game), [draft, game]);
   const colorSets = draft ? setsOf(draft.body, game) : {};
   const copy = (value: string) => { void navigator.clipboard?.writeText(value); setText([`已复制 ${value}`, true]); };
 
@@ -193,7 +187,6 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
   if (kind === "templates") {
     const t = templates.find((x) => x.id === pickedTemplate) ?? templates[0];
     const from = t?.sample ? list?.find((x) => x.id === t.sample) : undefined;
-    const cond = t ? `图 ${t.id.split("@")[0]}@${padded(t.rect, from).join(",")}` : "";
     return (
       <div className={m.layout}>{left}
         <section className={m.main} aria-label="模板">
@@ -212,7 +205,6 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
             <h2 className={m.h2}>模板</h2>
             <img className={m.made} src={dev.templateImage(game, t.id)} alt="" />
             {t.sameAs.length > 0 && <div className={w.muted}>同图：{t.sameAs.join("、")}</div>}
-            <Result text={cond} kind="image" insert={insert} copy={copy} />
             <div className={m.actions}>
               {!inDraft(t) && <button type="button" className={w.btn} onClick={() => void addToDraft(t)}>入草稿</button>}
               <button type="button" className={`${w.btn} ${m.danger}`} onClick={() => void deleteTemplate(t)}>删除</button>
@@ -228,7 +220,7 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
       <div className={m.layout}>{left}
         <section className={m.main} aria-label="取色组">
           {message}
-          {name ? <ColorSetView key={name} name={name} points={colorSets[name]} used={setUses(draft?.body ?? {}, name)} insert={insert} copy={copy}
+          {name ? <ColorSetView key={name} name={name} points={colorSets[name]} used={setUses(draft?.body ?? {}, game, name)}
             onRename={async (next) => {
               if (!validSetName(next)) return "组名不能有空格、@、#、逗号或引号";
               const problem = await changeSets((old) => {
@@ -261,7 +253,7 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
   const drawing = tool === "region" || tool === "template" || tool === "private";
   const inside = rect ? Array.from(new Set(sample.texts.filter((t) => overlaps(t.box, rect)).map((t) => t.text))) : [];
   const mine = templates.filter((t) => t.sample === sample.id);
-  const pfx = ANCHOR_PREFIX[anchor];
+  const size: Size = [sample.width, sample.height];
 
   /** Every sample: does the condition hold there? Colours read the pixels; words use what each sample's recognition read. */
   const verify = async () => {
@@ -271,15 +263,14 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
       const out: Verdict[] = [];
       for (const x of list) {
         if (tool === "color") {
-          const worst = worstOf(await pixelsOf(dev.sampleImage(x.id)), picks, sample.width, sample.height, anchor);
+          const worst = worstOf(await pixelsOf(dev.sampleImage(x.id)), picks, size);
           out.push({ id: x.id, name: x.name, hit: worst !== null && worst <= tolerance, worst });
         } else if (rect) {
           if (!x.recognized) { out.push({ id: x.id, name: x.name, hit: null }); continue; }
           const word = inside[0];
-          // As the server maps a region (ScreenLayout.mapRegion, envelope): scaled by height, spanning every placement.
-          const { s, shifts } = shiftsOf(sample, x, anchor);
-          const lo = Math.min(...shifts), hi = Math.max(...shifts);
-          const r = [rect[0] * s + lo, rect[1] * s, rect[2] * s + hi - lo, rect[3] * s];
+          // Where the phone looks there for a box docked in this third of the screen.
+          const dock = thirdOf(rect, size);
+          const r = searchBox({ layer: "ui", anchor: dock, box: toRefBox(rect, size, { layer: "ui", anchor: dock }) }, [x.width, x.height]);
           const hit = x.texts.some((t) => t.box.length === 4 && halfInside(t.box, r) && (!word || textMatches(t.text, word)));
           out.push({ id: x.id, name: x.name, hit });
         }
@@ -292,7 +283,6 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
 
   const panel = (() => {
     if (tool === "color") {
-      const line = colorLine(picks, tolerance, anchor);
       return (
         <div className={`${w.card} ${m.panel}`}>
           <h2 className={m.h2}>取色</h2>
@@ -300,12 +290,11 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
             <span className={`${m.grow} ${m.mono}`}>{p.x},{p.y}</span>
             <button type="button" className={m.x} aria-label="去掉这个点" onClick={() => setPicks(picks.filter((_, k) => k !== i))}>✕</button></div>)
             : <div className={w.muted}>点 3–6 个颜色稳的点</div>}
-          <div className={m.line}><span className={m.grow}>锚点</span><Chips label="锚点" items={ANCHORS} value={anchor} onChange={setAnchor} /></div>
           <div className={m.line}><span className={m.grow}>容差</span><Stepper small label="容差" value={tolerance} min={0} max={255} onChange={(v) => setTolerance(v ?? 0)} /></div>
           {picks.length > 0 && <>
             <button type="button" className={w.btn} disabled={busy === "verify"} onClick={verify}>{busy === "verify" ? "验证中…" : `在 ${list.length} 张样本上验`}</button>
             {verdict}
-            <Result text={line} kind="color" insert={insert} copy={copy} />
+            <button type="button" className={w.btn} onClick={() => copy(colorElement(picks, tolerance, size))}>复制成元素</button>
             {draft && <div className={m.actions}>
               <input className={m.input} aria-label="组名" value={setName} onChange={(e) => setSetName(e.target.value)} placeholder="组名" />
               <button type="button" className={w.btn} disabled={!setName.trim()} onClick={() => void saveSet(setName.trim())}>存为组</button>
@@ -338,18 +327,17 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
         <div className={`${w.card} ${m.panel}`}>
           <h2 className={m.h2}>框区域</h2>
           <div className={w.muted}>{inside.length ? `读到「${inside.join("」「")}」` : sample.recognized ? "框里没字" : "还没识别"}</div>
-          <div className={m.line}><span className={m.grow}>锚点</span><Chips label="锚点" items={ANCHORS} value={anchor} onChange={setAnchor} /></div>
           <button type="button" className={w.btn} disabled={busy === "verify"} onClick={verify}>{busy === "verify" ? "验证中…" : `在 ${list.length} 张样本上验`}</button>
           {verdict}
-          <RegionOut key={`${sample.id}/${rect.join(",")}`} read={inside[0] ?? ""} region={`@${pfx}${rect.join(",")}`} insert={insert} copy={copy} />
+          <RegionOut key={`${sample.id}/${rect.join(",")}`} read={inside[0] ?? ""} lib={lib} rect={rect} size={size} insert={insert} copy={copy} />
           <div className={m.actions}>
-            <button type="button" className={w.btn} onClick={() => copy(`@${pfx}${rect.join(",")}`)}>复制 @区域</button>
+            <button type="button" className={w.btn} onClick={() => copy(atText(toRefBox(rect, size)))}>复制坐标</button>
             <button type="button" className={w.btn} onClick={() => setTool("template")}>裁成模板</button>
           </div>
         </div>
       );
     }
-    return <CutPanel key={rect.join(",")} rect={rect} inside={inside} made={made} game={game} sample={sample} pfx={pfx} insert={insert} copy={copy}
+    return <CutPanel key={rect.join(",")} rect={rect} inside={inside} made={made} game={game}
       known={draft ? Array.from(new Set(resources(draft.body).map((r) => (typeof r.id === "string" ? r.id.split("@")[0] : "")).filter((x) => x && !x.endsWith(".onnx") && !x.endsWith(".txt")))) : []}
       onCut={async (cut) => {
         setText(null);
@@ -367,7 +355,7 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
     const x0 = Math.min(...picks.map((p) => p.x)), y0 = Math.min(...picks.map((p) => p.y));
     if (colorSets[name] && !await ask({ title: `替换取色组 ${name}？`, body: "已有同名的组", ok: "替换", danger: true })) return;
     const problem = await changeSets((old) => ({ ...old, [name]: picks.map((p) => `${p.x - x0},${p.y - y0}#${p.hex}`) }));
-    setText(problem ? [problem, false] : [`已存为 ${name} · 写 色 ${name}@${pfx}${x0},${y0} 容差 ${tolerance}`, true]);
+    setText(problem ? [problem, false] : [`已存为 ${name}`, true]);
   }
 
   return (
@@ -431,40 +419,35 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
   );
 }
 const pct = (r: number[], s: { width: number; height: number }) => ({ left: `${r[0] / s.width * 100}%`, top: `${r[1] / s.height * 100}%`, width: `${r[2] / s.width * 100}%`, height: `${r[3] / s.height * 100}%` });
-/** A template's search region: its box with some room around it, inside the sample. */
-const padded = (rect: number[], s?: { width: number; height: number }) => {
-  const x = Math.max(0, rect[0] - 24), y = Math.max(0, rect[1] - 24);
-  return [x, y, s ? Math.min(s.width - x, rect[2] + 48) : rect[2] + 48, s ? Math.min(s.height - y, rect[3] + 48) : rect[3] + 48];
-};
-
 /** The game's colour sets (`library.colors`: name → "dx,dy#RRGGBB" points). */
 function setsOf(body: Record<string, unknown>, game: string): Record<string, string[]> {
   const lib = target(body as never, game)?.library;
   const colors = isObj(lib) && isObj(lib.colors) ? lib.colors : {};
   return Object.fromEntries(Object.entries(colors).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, (v as unknown[]).map(String)]));
 }
-/** How many script lines name colour set [name] (`色 name@…`). */
-function setUses(body: Record<string, unknown>, name: string): number {
-  const pattern = new RegExp(`(^|[\\s　])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}@`);
-  const scripts = [...tasks(body as never).flatMap((t) => t.steps.map((st) => str(st.script) ?? "")), ...snippets(body as never).map((sn) => str(sn.script) ?? "")];
-  return scripts.reduce((n, sc) => n + sc.split("\n").filter((l) => pattern.test(l)).length, 0);
+/** How many conditions of the game's library name colour set [name] (`"set": name`); scripts name none. */
+function setUses(body: Record<string, unknown>, game: string, name: string): number {
+  return JSON.stringify(target(body as never, game)?.library ?? {}).split(`"set":${JSON.stringify(name)}`).length - 1;
 }
 
 /** The condition made as a whole line, and where it goes: the workspace line we came from (in its place or after it), or 复制. */
-function Result({ text, kind, insert, copy, missing }: { text: string | null; kind: CondKind; insert: ReturnType<typeof useInsert>; copy: (v: string) => void; missing?: string }) {
+function Result({ text, insert, copy, missing }: { text: string | null; insert: ReturnType<typeof useInsert>; copy: (v: string) => void; missing?: string }) {
   return <>
     {insert && <span className={w.muted}>回到 {insert.name} L{insert.target.line}</span>}
-    <ConditionOut className={m.out} cond={text} kind={kind} target={insert?.target ?? null} copy={copy} missing={missing} />
+    <ConditionOut className={m.out} cond={text} target={insert?.target ?? null} copy={copy} missing={missing} />
   </>;
 }
 
 /** 框区域's condition: the words read in the box, or typed when none were read (no placeholder goes into a script). */
-function RegionOut({ read, region, insert, copy }: { read: string; region: string; insert: ReturnType<typeof useInsert>; copy: (v: string) => void }) {
+function RegionOut({ read, lib, rect, size, insert, copy }: { read: string; lib: UiLib; rect: number[]; size: Size; insert: ReturnType<typeof useInsert>; copy: (v: string) => void }) {
   const [word, setWord] = useState(read);
-  const typed = word.trim().replace(/["“”]/g, "");
+  const areas = areasAround(lib, rect, size);
+  const [area, setArea] = useState(areas[0] ?? "");
+  const typed = word.trim().replace(/"/g, "");
   return <>
     <div className={m.f}><label htmlFor="rw">要等的字</label><input id="rw" value={word} onChange={(e) => setWord(e.target.value)} placeholder="框里的字" /></div>
-    <Result text={typed ? `"${typed}"${region}` : null} kind="text" insert={insert} copy={copy} missing="框里没读到字：填上要等的字才能插入" />
+    <AreaPick areas={areas} value={area} onChange={setArea} />
+    <Result text={typed && area ? `"${typed}"@${area}` : null} insert={insert} copy={copy} missing={typed ? "换个框，或先在界面库加区域" : "填上要等的字"} />
   </>;
 }
 
@@ -482,9 +465,8 @@ function Verified({ tried, tolerance, open }: { tried: Verdict[]; tolerance?: nu
 }
 
 /** 裁模板: the name (and theme variant) it is written by, the words in it confirmed, then cut on the server. */
-function CutPanel({ rect, inside, made, game, sample, pfx, known, insert, copy, onCut }: {
-  rect: number[]; inside: string[]; made: Template | null; game: string; sample: Sample; pfx: string; known: string[];
-  insert: ReturnType<typeof useInsert>; copy: (v: string) => void;
+function CutPanel({ rect, inside, made, game, known, onCut }: {
+  rect: number[]; inside: string[]; made: Template | null; game: string; known: string[];
   onCut: (cut: { id: string; confirmedTexts: string[]; reason?: string; maskBackground?: boolean; maskTolerance?: number }) => Promise<void>;
 }) {
   const [name, setName] = useState("");
@@ -495,7 +477,6 @@ function CutPanel({ rect, inside, made, game, sample, pfx, known, insert, copy, 
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const id = name.trim() && variant.trim() && !name.includes("@") ? `${name.trim()}@${variant.trim()}` : name.trim();
-  const cond = made ? `图 ${made.id.split("@")[0]}@${pfx}${padded(rect, sample).join(",")}` : "";
   return (
     <div className={`${w.card} ${m.panel}`}>
       <h2 className={m.h2}>裁模板</h2>
@@ -510,7 +491,6 @@ function CutPanel({ rect, inside, made, game, sample, pfx, known, insert, copy, 
         <div className={m.checks}>{inside.map((t) => <label key={t}><input type="checkbox" checked={confirmed.includes(t)} onChange={(e) => setConfirmed(e.target.checked ? [...confirmed, t] : confirmed.filter((x) => x !== t))} />{t}</label>)}</div></div>}
       {made ? <>
         <div className={m.text}><img src={dev.templateImage(game, made.id)} alt={made.id} className={m.made} /><span className={w.muted}>{made.width}×{made.height} · {made.bytes} 字节</span></div>
-        <Result text={cond} kind="image" insert={insert} copy={copy} />
       </> : <button type="button" className={`${w.btn} ${w.primary}`} disabled={!id || busy} onClick={async () => {
         setBusy(true); await onCut({ id, confirmedTexts: confirmed, reason: reason.trim() || undefined, maskBackground: mask, maskTolerance: maskTol }); setBusy(false);
       }}>{busy ? "裁剪中…" : "存为模板"}</button>}
@@ -519,33 +499,25 @@ function CutPanel({ rect, inside, made, game, sample, pfx, known, insert, copy, 
 }
 
 /** A colour set: its points, renamed or deleted in the game's library. */
-function ColorSetView({ name, points, used, insert, copy, onRename, onDelete }: {
-  name: string; points: string[]; used: number; insert: ReturnType<typeof useInsert>; copy: (v: string) => void;
+function ColorSetView({ name, points, used, onRename, onDelete }: {
+  name: string; points: string[]; used: number;
   onRename: (next: string) => Promise<string | null>; onDelete: () => Promise<string | null>;
 }) {
   const [next, setNext] = useState(name);
   const [text, setText] = useState<string | null>(null);
-  // Where the set's top-left goes on the screen: a set is written 色 名@x,y.
-  const [x, setX] = useState(""); const [y, setY] = useState("");
-  const placed = /^\d+$/.test(x.trim()) && /^\d+$/.test(y.trim());
   return (
     <div className={m.setLayout}>
       <div className={`${w.card} ${m.panel} ${m.grow}`}>
-        <div className={m.nameRow}><b className={m.title}>{name}</b><span className={w.muted}>{points.length} 点 · {used ? `用在 ${used} 行` : "没人用"}</span></div>
+        <div className={m.nameRow}><b className={m.title}>{name}</b><span className={w.muted}>{points.length} 点 · {used ? `用在 ${used} 处` : "没人用"}</span></div>
         {points.map((p, i) => { const [xy, hex] = p.split("#"); return (
           <div key={i} className={m.text}><span className={m.swatch} style={{ background: `#${hex}` }} /><span className={`${m.mono} ${m.grow}`}>{xy}</span><span className={`${m.mono} ${w.muted}`}>#{hex}</span></div>); })}
       </div>
       <div className={`${w.card} ${m.panel} ${m.setSide}`}>
         <h2 className={m.h2}>取色组</h2>
-        <div className={m.rect}>
-          <label className={m.f}><span>左上 x</span><input type="number" inputMode="numeric" className={ui.numberInput} min={0} value={x} onChange={(e) => setX(e.target.value)} /></label>
-          <label className={m.f}><span>左上 y</span><input type="number" inputMode="numeric" className={ui.numberInput} min={0} value={y} onChange={(e) => setY(e.target.value)} /></label>
-        </div>
-        <Result text={placed ? `色 ${name}@${x.trim()},${y.trim()} 容差 24` : null} kind="color" insert={insert} copy={copy} missing="填上组左上角在画面上的位置" />
         <div className={m.f}><label htmlFor="sn">改名</label>
           <div className={m.actions}><input id="sn" className={m.input} value={next} onChange={(e) => setNext(e.target.value)} />
             <button type="button" className={w.btn} disabled={!next.trim() || next.trim() === name} onClick={async () => setText(await onRename(next.trim()))}>改名</button></div></div>
-        {used > 0 && <div className={w.muted}>脚本里 {used} 行要跟着改</div>}
+        {used > 0 && <div className={w.muted}>状态里 {used} 处要跟着改</div>}
         <button type="button" className={`${w.btn} ${m.danger}`} onClick={async () => setText(await onDelete())}>删除</button>
         {text && <div className={w.message}>{text}</div>}
       </div>

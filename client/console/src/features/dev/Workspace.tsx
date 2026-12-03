@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ask } from "../../components/Confirm";
 import { Chips, MoreMenu, Pill, SegmentTabs, Tag } from "../../components/ui";
 import type { CanvasRun } from "./canvas/Canvas";
+import { FLOW_STARTER } from "./canvas/catalog";
 import { ToScript } from "./canvas/ToScript";
 import { ConfigTab } from "./config/ConfigTab";
 import { useTestValues } from "./config/testValues";
@@ -20,15 +21,15 @@ import type { InsertTarget } from "./sentence";
 import { lineDiff, useDevice } from "./wb";
 import { IssueText, Located, locate, placeOf as placeAt } from "./where";
 import pub from "./Publish.module.css";
-import type { LineFailure, LineMark, ScriptNames, ScriptProblem, TemplateView } from "./ScriptEditor";
-import type { FailHost, SpotHost } from "./SpotPanels";
+import type { ElementView, LineFailure, LineMark, ScriptNames, ScriptProblem } from "./ScriptEditor";
+import type { FailHost, PageInfo, SpotHost } from "./SpotPanels";
 import { judgeOnServer } from "./api";
-import { useReference } from "./coords";
+import { pctStyle, shareOf } from "./layout";
+import { elementNote, placeNamed, uiLibOf } from "./library";
 import { serverIdOf } from "./PageGraph";
 import { conditionsOf, entryId } from "./StatesPage";
-import { braceFit, lintSettings, readsAsNumber, settingView, slotWhileTyping, spanOf, valuesOf, type SettingView } from "./settingUse";
+import { braceFit, isPhaseScript, lintSettings, readsAsNumber, settingView, slotWhileTyping, spanOf, valuesOf, valueWord, type SettingView } from "./settingUse";
 import { PatchConflicts } from "./PatchConflicts";
-import type { PickerHost } from "./TemplatePicker";
 import w from "./Wb.module.css";
 import s from "./Workspace.module.css";
 
@@ -52,30 +53,31 @@ const CATEGORY: Record<string, string> = { daily: "日常", weekly: "每周", ev
 /** What a script may say, one line each (docs/design/task-script.md); the third, when given, is what a click inserts. */
 const HELP: [string, string, string?][] = [
   ["去 结界突破", "按页面图走过去"],
+  ["等 页面.元素 [最多 8秒]", "等到它出现"],
   ["等 \"文字\"@区域", "等到这行字"],
-  ["点 \"文字\"@区域 [最多 N 次]", "等到、找到、点它"],
-  ["清零 认输", "清零已点次数"],
-  ["点 图 模板@区域 [最上]", "点图标"],
-  ["点 … 偏 dx,dy [空白]", "点目标旁边"],
-  ["分情况 / 名字 条件", "等到其一，走那支", "分情况\n  名字 条件"],
-  ["如果看到 / 如果没看到 条件", "连续 2 帧再判断", "如果看到 条件"],
-  ["色 x,y#RRGGBB … / 色 组名@x,y", "取色点，最快"],
-  ["点 色 组名@x,y [偏 dx,dy]", "点取色组中心"],
-  ["如果有 条件 / 否则", "只看刚等到的画面", "如果有 条件\n否则"],
-  ["如果红点@区域 / 否则", "有没有红点", "如果红点@区域\n否则"],
-  ["如果颜色@区域 r,g,b~r,g,b N%", "这种颜色够不够多"],
-  ["按设置 配置项 / 值", "开 关 其他 没有值", "按设置 配置项\n  值"],
-  ["反复 最多 {rounds} 次 / 等待 {pause|2}秒", "读配置项的数", "反复 最多 {rounds} 次"],
-  ["直到 条件 最多 N 次", "反复做，到了就停", "直到 条件 最多 3 次"],
-  ["反复 最多 N 次 / 跳出", "到了就跳出", "反复 最多 3 次\n  跳出"],
-  ["逐个 名 在 甲,乙", "每个值做一遍；{名}"],
-  ["扫描网格 x,y 列x行 步进 dx,dy 格大小 w,h: 条件", "一帧扫网格"],
-  ["拖 \"锚\"@区域 偏 dx,dy 到 dx,dy", "从锚点旁拖"],
-  ["启动游戏", "启动并等到前台"],
+  ["等 2秒", "干等"],
+  ["点 页面.元素 [最多 N 次]", "等到、找到、点它"],
+  ["点 \"文字\"@区域 偏 dx,dy", "点文字旁边", "点 \"文字\"@区域 偏 0,100"],
+  ["点 页面.列表 里的 \"文字\"", "点列表里的一项"],
+  ["拖 页面.元素 到 dx,dy", "从它拖开", "拖 页面.元素 到 0,-260"],
+  ["如果 条件 最多 3秒 / 否则", "到点没成立走否则", "如果 条件 最多 3秒\n  等 1秒\n否则\n  等 1秒"],
+  ["如果 条件 看刚才", "只看刚等到的画面", "如果 条件 看刚才\n  等 1秒"],
+  ["如果 没 页面.元素 最多 5秒", "等它消失", "如果 没 页面.元素 最多 5秒\n  等 1秒"],
+  ["如果 设置.x = 开", "按配置项走", "如果 设置.x = 开\n  等 1秒"],
+  ["如果 计.名 < 3", "没满就做，并记一次", "如果 计.名 < 3\n  等 1秒"],
+  ["分情况 最多 8秒 / 名字 条件", "取第一个成立的", "分情况 最多 8秒\n  名字 条件\n  其他"],
+  ["反复 最多 3 次 直到 条件", "到了就停，用完算失败", "反复 最多 3 次 直到 条件\n  等 1秒"],
+  ["反复 最多 {rounds} 次 / 用完", "跳出提前结束", "反复 最多 {rounds} 次\n  等 1秒\n用完\n  结果 \"次数用完\""],
+  ["逐个 名 在 甲、乙", "每个值做一遍；{名}", "逐个 名 在 甲、乙\n  等 1秒"],
+  ["扫描 页面.网格", "有 / 最后 / 无，点 命中格", "扫描 页面.网格\n  有\n    点 命中格\n  无"],
   ["用 片段", "调用片段"],
-  ["上报 \"悬赏邀请\"", "排后续任务"],
-  ["结果 \"…\" / 停下 \"…\"", "写结果 / 停下", "结果 \"…\""],
-  ["长等待 300秒 / 等待 2秒", "放宽看门狗 / 干等", "等待 2秒"],
+  ["结果 \"…\"", "写一句结果"],
+  ["停下 \"…\"", "失败，退出任务"],
+  ["清零 计数名", "计数归零"],
+  ["上报 事件名", "排后续任务"],
+  ["启动游戏", "启动并等到前台"],
+  ["重启游戏", "关掉再打开"],
+  ["流程 名 最多 N 局 最长 N分钟", "一整步，每轮认阶段", FLOW_STARTER.join("\n")],
 ];
 
 type Tab = "run" | "problems" | "screen" | "help" | "config";
@@ -351,8 +353,8 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
   const otherShown = once(others.map((x) => ({ ...x, warning: !!x.warning })));
 
   const [sizes, setSizes] = useState<Record<string, string>>({});
+  // The templates kept on the server: their sizes, and the sample each was cut from.
   const [library, setLibrary] = useState<Template[]>([]);
-  const [libraryRead, setLibraryRead] = useState(0);
   useEffect(() => {
     dev.templates(game).then((list) => {
       setLibrary(list);
@@ -364,57 +366,16 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
       }
       setSizes(Object.fromEntries(Array.from(grouped.entries()).map(([k, v]) => [k, v.count > 1 ? `${v.dim} · ${v.count} 套主题` : v.dim])));
     }).catch(() => undefined);
-  }, [game, libraryRead]);
-  // 选图: the library by the names scripts write, each with the pages that mention it; the newest picture; a cut kept in the draft.
-  const pickerHost = useMemo((): PickerHost | null => {
-    if (!body) return null;
-    const g = objs(body.targets).find((t) => t.id === (task?.raw.targetId ?? objs(body.targets)[0]?.id));
-    const lib = isObj(g?.library) ? g.library : {};
-    const pageList = objs(lib.pages).map((p) => ({ name: str(p.name) ?? String(p.id), text: JSON.stringify(p) }));
-    const bases = Array.from(new Set(library.map((t) => t.id.split("@")[0])));
-    return {
-      templates: bases.map((name) => { const t = library.find((x) => x.id.split("@")[0] === name)!;
-        return { name, src: dev.templateImage(game, t.id), meta: sizes[name] ?? `${t.width}×${t.height}`, pages: pageList.filter((p) => p.text.includes(name)).map((p) => p.name) }; }),
-      pages: pageList.map((p) => p.name),
-      sample: async (name) => {
-        const all = await dev.samples(game);
-        // The sample this picture was cut from (any theme of it), so the line's region is drawn on its own scene.
-        const from = library.find((t) => t.id.split("@")[0] === name && t.sample)?.sample;
-        const origin = from ? all.find((x) => x.id === from) : undefined;
-        if (origin) return { sample: origin, origin: true };
-        const newest = [...all].sort((a, b) => b.createdAt - a.createdAt)[0];
-        return newest ? { sample: newest, origin: false } : null;
-      },
-      sampleSrc: (id) => dev.sampleImage(id),
-      cut: async (sample, rect, name) => {
-        // A name the library already has would be overwritten: only when asked (DriftGuide's 替换 is its own path).
-        const taken = Array.from(new Set([...library.map((x) => x.id.split("@")[0]), ...objs(body.resources).map((r) => String(r.id).split("@")[0])]));
-        const base = name.split("@")[0];
-        if (taken.includes(base) && !await ask({ title: "已有同名图，替换？", body: `「${base}」会换成这次裁的图，用到它的脚本都跟着变`, ok: "替换", cancel: "取消", danger: true }))
-        { let n = 2; while (taken.includes(`${base}-${n}`)) n++; throw new Error(`已有「${base}」，换个名字（如 ${base}-${n}）`); }
-        const t = await dev.cut(game, { id: name, sample: sample.id, rect, confirmedTexts: [] });
-        const entry = { id: t.id, assetName: t.assetName, bytes: t.bytes, sha256: t.sha256 };
-        const problem = await apply(async (b) => {
-          const old = objs(b.resources).find((r) => r.id === t.id);
-          return [old ? { op: "put", path: `resources:${t.id}`, expect: await nodeDigest(old), value: entry } : { op: "insert", path: "", field: "resources", value: entry }];
-        });
-        if (problem) throw new Error(problem);
-        setLibraryRead((n) => n + 1);
-        return t.id;
-      },
-    };
-  }, [body, task, library, sizes, game, apply]);
-  // ---- completion and template pictures
+  }, [game]);
+  const uiLib = useMemo(() => uiLibOf(body, String(task?.raw.targetId ?? objs(body?.targets)[0]?.id ?? game)), [body, task?.raw.targetId, game]);
   // 文字条件 and 页面引用 (the script editor's popovers): the game's samples (read once, newest first), its regions,
   // pages and routes, and judging one page on one sample on the server.
-  const reference = useReference();
   const samplesOf = useRef<{ game: string; list: Promise<Sample[]> } | null>(null);
   const spotHost = useMemo((): SpotHost | null => {
     if (!body) return null;
     const g = objs(body.targets).find((t) => t.id === (task?.raw.targetId ?? objs(body.targets)[0]?.id));
     const lib = isObj(g?.library) ? g.library : {};
     const pages = objs(lib.pages), routes = objs(lib.routes), known = objs(lib.states);
-    const regions = isObj(lib.regions) ? lib.regions : {};
     const pageOf = (word: string): Obj | undefined => pages.find((x) => x.id === word) ?? pages.find((x) => str(x.name) === word);
     const stateOf = (p: Obj): Obj | undefined => {
       const st = p.state;
@@ -423,8 +384,14 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
       const base = str(st.state) ? known.find((x) => x.id === str(st.state)) : undefined;
       return base ? { ...base, ...st } : st;
     };
+    const ui = isObj(lib.ui) && isObj(lib.ui.pages) ? lib.ui.pages : {};
+    const uiPageOf = (word: string): PageInfo | null => {
+      const def = ui[word]; if (!isObj(def)) return null;
+      const names = arr(def.is).map(String);
+      const els = names.map((n) => uiLib.elements.get(`${word}.${n}`));
+      return { id: word, name: word, conditions: names.map((n, i) => els[i] ? `${n}（${elementNote(els[i]!)}）` : n), templates: els.flatMap((e) => e?.template ? [e.template] : []), to: [] };
+    };
     return {
-      reference,
       samples: () => {
         if (samplesOf.current?.game !== game) {
           // A failed read is not kept: the next panel asks again.
@@ -435,10 +402,12 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
       },
       sampleSrc: (id) => dev.sampleImage(id),
       recognize: async (id) => { const read = await dev.recognizeSample(id); samplesOf.current = null; return read; },
-      region: (name) => { const r = arr(regions[name]).map(Number); return r.length === 4 && r.every(Number.isFinite) ? r : null; },
+      region: (name) => placeNamed(uiLib, name),
       page: (word) => {
-        // Scripts write a page's name (`去 结界突破`) or its id (`等 页 courtyard`).
-        const p = pageOf(word); if (!p) return null;
+        // Scripts write a page's name (`去 结界突破`); a page the UI library tells by its elements (`is`) is no
+        // page of the graph.
+        const p = pageOf(word);
+        if (!p) return uiPageOf(word);
         const id = String(p.id);
         const st = stateOf(p);
         const to = Array.from(new Set(routes.filter((r) => r.from === id).map((r) => String(r.to))));
@@ -460,35 +429,34 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
       },
       openPage: (word) => { const p = pageOf(word); navigate(`${devPaths.pages}?page=${encodeURIComponent(p ? String(p.id) : word)}`); },
     };
-  }, [body, task, library, game, reference]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [body, task, library, game, uiLib]); // eslint-disable-line react-hooks/exhaustive-deps
   const names = useMemo((): ScriptNames => {
     const b = body ?? {};
-    const models = new Set(objs(b.visionProfiles).flatMap((p) => isObj(p.models) ? Object.values(p.models).map(String) : []));
     const g = objs(b.targets).find((t) => t.id === (task?.raw.targetId ?? objs(b.targets)[0]?.id));
-    const library = isObj(g?.library) ? g.library : {};
+    const graph = isObj(g?.library) ? objs(g.library.pages).map((p) => str(p.name) ?? String(p.id)) : [];
     return {
-      templates: Array.from(new Set(objs(b.resources).map((r) => String(r.id)).filter((id) => !models.has(id)).map((id) => id.split("@")[0]))),
-      regions: isObj(library.regions) ? Object.keys(library.regions) : [],
       snippets: allSnippets.map((sn) => String(sn.id)).filter((id) => key !== snippetKey(id)),
       fields: (task?.fields ?? []).map((f) => String(f.id)),
       // After {: every setting, those that do not fit this place greyed with why; those that may lack a value end as {x|n}.
-      braces: (head, after) => (task?.fields ?? []).map((f) => {
+      braces: (head, after, before) => (task?.fields ?? []).map((f) => {
         const label = str(f.label) ?? String(f.id);
         const span = readsAsNumber(f) ? spanOf(f) : null;
-        const fit = key?.startsWith("snippet:") ? { ok: false, needDefault: null, short: "片段里不能读" } : braceFit(f, slotWhileTyping(head, after));
+        const fit = key?.startsWith("snippet:") && !isPhaseScript(textNow.current) ? { ok: false, needDefault: null, short: "片段里不能读" } : braceFit(f, slotWhileTyping(head, after, before));
         return { id: String(f.id), label, detail: `${label}${span ? ` · ${span[0]}–${span[1]}${str(f.unit) ? ` ${str(f.unit)}` : ""}` : ""}`, bad: fit.ok ? undefined : fit.short, needDefault: fit.needDefault };
       }).sort((a, b) => Number(!!a.bad) - Number(!!b.bad)),
-      values: (id) => { const f = task?.fields.find((x) => String(x.id) === id); return f ? valuesOf(f).map((v) => ({ word: v.word, label: v.label })) : null; },
-      picker: pickerHost,
+      values: (id) => { const f = task?.fields.find((x) => String(x.id) === id); return f ? valuesOf(f).map((v) => ({ word: valueWord(v.value), label: v.label })) : null; },
       spots: spotHost,
-      pages: objs(library.pages).map((p) => str(p.name) ?? String(p.id)),
+      pages: graph, condPages: Array.from(new Set([...graph, ...uiLib.pages])), lib: uiLib,
     };
-  }, [body, task, key, pickerHost, spotHost]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [body, task, key, spotHost, uiLib]); // eslint-disable-line react-hooks/exhaustive-deps
   const setting = useCallback((id: string): SettingView | null => {
     const f = task?.fields.find((x) => String(x.id) === id);
     return f && task ? settingView(f, task.steps, `${devPaths.config(task.id)}?field=${encodeURIComponent(id)}`) : null;
   }, [task]);
-  const template = useCallback((name: string): TemplateView | null => names.templates.includes(name) ? { src: dev.templateImage(game, name), meta: sizes[name] ?? "模板" } : null, [names, game, sizes]);
+  const element = useCallback((name: string): ElementView | null => {
+    const e = uiLib.elements.get(name); if (!e) return null;
+    return { src: e.template ? dev.templateImage(game, e.template) : null, meta: [elementNote(e), e.template ? sizes[e.template] : undefined, e.danger ? "不能随便点" : undefined].filter(Boolean).join(" · ") };
+  }, [uiLib, game, sizes]);
 
   // ---- trials: the task's newest one, followed while it goes on
   const tv = useTestValues(taskId ?? "");
@@ -619,21 +587,9 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
     return { lines, walked, busy: busyNow, failure: failed, screen: run.screen ? dev.runScreen(run.id) : null, secs, steps, passed: completed(run) };
   }, [key, run, places, failIndex, failed]);
 
-  // What the board's cards need: named regions (to frame them), how long each snippet is.
   // The task's settings, the same array until the draft changes (a new one each render would redraw the board).
   const boardFields = useMemo(() => body && taskId ? tasks(body).find((t) => t.id === taskId)?.fields ?? [] : [], [body, taskId]);
-  const regions = useMemo((): Record<string, number[]> => {
-    if (!body) return {};
-    const g = objs(body.targets).find((t) => t.id === (task?.raw.targetId ?? objs(body.targets)[0]?.id));
-    const lib = isObj(g?.library) ? g.library : {};
-    const rs = isObj(lib.regions) ? lib.regions : {};
-    const out: Record<string, number[]> = {};
-    for (const [name, v] of Object.entries(rs)) {
-      const list = Array.isArray(v) ? v : isObj(v) && Array.isArray(v.within) ? v.within : null;
-      if (list && list.length === 4 && list.every((n) => typeof n === "number")) out[name] = list as number[];
-    }
-    return out;
-  }, [body, taskId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // How long each snippet is, for the board's cards.
   const snippetLines = useCallback((name: string) => {
     const t = savedOf(snippetKey(name));
     return t === undefined ? undefined : t.split("\n").filter((l) => l.trim() && !l.trim().startsWith("#")).length;
@@ -741,7 +697,7 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
             <div ref={setEditorRoot} className={`${w.card} ${s.script}`} style={showCanvas ? { display: "none" } : undefined}>
               <Suspense fallback={<div className={w.empty}>正在打开编辑器…</div>}>
                 <ScriptEditor key={key} value={text} onChange={(v) => setEdit(key, v === saved ? undefined : v)} onSave={() => { if (!conflicted) void save(key); }} onCursor={setCursor}
-                  problems={problems} names={names} goTo={!showCanvas && goTo && goTo.key === key ? goTo : null} onJumped={() => setGoTo(null)} marks={marks} failure={failed} fail={failHost} template={template} setting={setting} />
+                  problems={problems} names={names} goTo={!showCanvas && goTo && goTo.key === key ? goTo : null} onJumped={() => setGoTo(null)} marks={marks} failure={failed} fail={failHost} element={element} setting={setting} />
               </Suspense>
             </div>
             {showCanvas && <Suspense fallback={<div className={`${w.card} ${w.empty}`}>正在打开画板…</div>}>
@@ -751,7 +707,7 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
                 run={boardRun} goTo={goTo && goTo.key === key ? goTo : null} onJumped={() => setGoTo(null)}
                 onScript={(line) => { setView(false); if (line) setGoTo({ key, line, at: Date.now() }); }} onSnippet={(name) => openKey(snippetKey(name))}
                 editorRoot={editorRoot} onSave={() => { if (!conflicted) void save(key); }} onRetry={task && device && !offline && !busy ? () => void start() : null}
-                drawerHost={drawerHost} onDrawer={setDrawerOpen} regions={regions} snippetLines={snippetLines} storeKey={`${game}/${scoped(key)}`}
+                drawerHost={drawerHost} onDrawer={setDrawerOpen} snippetLines={snippetLines} storeKey={`${game}/${scoped(key)}`}
                 saved={saving ? "保存中…" : dirty ? "未保存" : "已写回"} />
             </Suspense>}
           </> : (
@@ -793,7 +749,7 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
             {HELP.map((h) => <button key={h[0]} type="button" className={s.helpItem} disabled={!isScript}
               onClick={() => { const firstNumber = (task?.fields ?? []).find(readsAsNumber); insertAt(helpInsert(h).replace("{rounds}", `{${firstNumber ? String(firstNumber.id) : "rounds"}}`), cursor ?? text.split("\n").length); }}>
               <code>{h[0]}</code><span className={w.muted}>{h[1]}</span></button>)}
-            <span className={w.muted}>区域 @x,y,宽,高 · 条件用“且”连 · # 后是注释</span>
+            <span className={w.muted}>[ ] 里可不写 · 条件用“且”“或”连，“没”后空一格 · # 后是注释</span>
           </div>}
           {tab === "config" && task && <ConfigTab taskId={task.id} />}
         </div>
@@ -1028,15 +984,12 @@ function RunPanel(p: { task: TaskDef; step: Obj | undefined; snippetOpen: boolea
     : [...every.slice(0, SHOWN), ...every.slice(SHOWN).filter(([i]) => i === p.preset || i === -1)];
   const hidden = every.length - chips.length;
   const missedBoxes = missBoxes(failIndex >= 0 ? run!.traces[failIndex].trace : undefined);
-  const refW = Number(run && failIndex >= 0 ? run.traces[failIndex].trace?.referenceWidth : 0) || 0;
-  const refH = Number(run && failIndex >= 0 ? run.traces[failIndex].trace?.referenceHeight : 0) || 0;
   const stopPicture = run?.screen ? (
     <div className={s.screen}>
       <img src={dev.runScreen(run.id)} alt="停下时的画面" onLoad={(e) => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])}
         onError={(e) => { e.currentTarget.style.display = "none"; }} />
       {size && missedBoxes.map((m, i) => {
-        const [bw, bh] = m.screen || !refW || !refH ? size : [refW, refH];
-        return <span key={i} className={s.box} style={{ left: `${m.box[0] / bw * 100}%`, top: `${m.box[1] / bh * 100}%`, width: `${m.box[2] / bw * 100}%`, height: `${m.box[3] / bh * 100}%` }}>
+        return <span key={i} className={s.box} style={pctStyle(m.screen ? m.box.map((v, k) => v / size[k % 2]) : shareOf(m.box, m.anchor, size))}>
           {m.label && <span className={s.boxLabel}>{m.label}</span>}</span>;
       })}
       <span className={s.caption}>停下时的画面{frames.length ? ` · 帧 ${frames.length}/${frames.length}` : ""}</span>

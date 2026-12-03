@@ -1,3 +1,4 @@
+import { pctStyle, REF, shareOf } from "./layout";
 import { useEffect, useState } from "react";
 import { dev, type DevFrame, type DevRun, type Obj } from "./api";
 import { arr, objs, str } from "./model";
@@ -28,10 +29,8 @@ const summary = (c: Obj): string => {
 
 /** One round: its picture with what was looked for and where it tapped, and the conditions one per line. */
 export function FrameView({ frame: f }: { frame: DevFrame }) {
-  const refW = f.referenceWidth || 2400;
-  const refH = f.referenceHeight || 1080;
-  const fw = f.frameWidth || refW;
-  const fh = f.frameHeight || refH;
+  const fw = f.frameWidth || REF[0];
+  const fh = f.frameHeight || REF[1];
   const conds = objs(f.conditions).filter((c) => !String(c.state ?? "").startsWith("interruption:"));
   const box = (r: number[], w: number, h: number) => ({ left: `${(r[0] / w) * 100}%`, top: `${(r[1] / h) * 100}%`, width: `${(r[2] / w) * 100}%`, height: `${(r[3] / h) * 100}%` });
   return <>
@@ -40,11 +39,11 @@ export function FrameView({ frame: f }: { frame: DevFrame }) {
         <img src={`data:image/jpeg;base64,${f.thumb}`} alt="这一轮的画面" />
         {conds.map((c, i) => {
           const within = arr(c.within).map(Number);
-          if (within.length === 4) return <span key={`r${i}`} className={s.box} data-pass={c.pass === true ? "true" : undefined} style={box(within, refW, refH)} />;
+          if (within.length === 4) return <span key={`r${i}`} className={s.box} data-pass={c.pass === true ? "true" : undefined} style={pctStyle(shareOf(within, str(c.anchor), [fw, fh]))} />;
           return arr(c.at).map((pt, j) => {
             const xy = arr(pt).map(Number);
             return xy.length === 2 ? <span key={`c${i}-${j}`} className={s.point} data-pass={c.pass === true ? "true" : undefined}
-              style={{ left: `${(xy[0] / refW) * 100}%`, top: `${(xy[1] / refH) * 100}%` }} /> : null;
+              style={(({ left, top }) => ({ left, top }))(pctStyle(shareOf([xy[0], xy[1], 0, 0], str(c.anchor), [fw, fh])))} /> : null;
           });
         })}
         {f.tapRegion?.length === 4 && <span className={s.box} data-kind="tap" style={box(f.tapRegion, fw, fh)} />}

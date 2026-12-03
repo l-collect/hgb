@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type { Obj, Sample } from "./api";
+import type { Sample } from "./api";
 import { useDev } from "./context";
-import { arr, isObj, nodeDigest, objs, programOf, snippets, str, target, tasks } from "./model";
+import { REF } from "./layout";
+import { arr, nodeDigest, objs, str, target } from "./model";
 import { Fallbacks } from "./PageGraph";
 import { ratio } from "./StatesPage";
 import w from "./Wb.module.css";
@@ -23,7 +24,6 @@ export function GameCard({ samples }: { samples: Sample[] }) {
   useEffect(() => { setName(appName); setPackages(appPackages); }, [appName, appPackages]);
   if (!draft || !app) return <div className={`${w.card} ${g.card}`}><div className={w.muted}>草稿里没有这个游戏</div></div>;
   const profile = objs(draft.body.visionProfiles).find((v) => v.targetId === game);
-  const size = referenceSize(draft.body, game);
   const ratios = Object.entries(samples.reduce<Record<string, number>>((m, x) => { const k = ratio(x.width, x.height); m[k] = (m[k] ?? 0) + 1; return m; }, {}));
   const save = async () => {
     const list = packages.split(/[、,，\s]+/).map((x) => x.trim()).filter(Boolean);
@@ -52,7 +52,7 @@ export function GameCard({ samples }: { samples: Sample[] }) {
             <div className={g.f} style={{ flex: "2 1 220px" }}><label htmlFor="gp">包名</label><input id="gp" className={g.mono} value={packages} placeholder="com.netease.onmyoji、…" onChange={(e) => setPackages(e.target.value)} onBlur={save} /></div>
           </div>
           <div className={g.facts}>
-            <div className={g.fact}><span className={w.muted}>参考尺寸</span><b>{size ?? "—"}</b></div>
+            <div className={g.fact}><span className={w.muted}>参考尺寸</span><b>{REF.join(" × ")}</b></div>
             <div className={g.fact}><span className={w.muted}>识字模型</span><b>{str(profile?.recognizer) ?? "无"}</b></div>
             <div className={g.fact}><span className={w.muted}>账号</span><b>{identity}</b></div>
           </div>
@@ -65,29 +65,3 @@ export function GameCard({ samples }: { samples: Sample[] }) {
     </section>
   );
 }
-
-/** The reference size from library defaults, or from actions, or 2400 × 1080 when scripts are present. */
-export function referenceSize(body: Obj, gameId: string): string | null {
-  const app = target(body, gameId);
-  const lib = isObj(app?.library) ? app.library : undefined;
-  const defs = isObj(lib?.defaults) ? lib.defaults : undefined;
-  const star = isObj(defs?.["*"]) ? defs["*"] : undefined;
-  if (typeof star?.referenceWidth === "number" && typeof star?.referenceHeight === "number") {
-    return `${star.referenceWidth} × ${star.referenceHeight}`;
-  }
-  const count: Record<string, number> = {};
-  const walk = (program: Obj[]) => program.forEach((node) => {
-    const a = isObj(node.action) ? node.action : null;
-    const inputs = a && isObj(a.inputs) ? a.inputs : null;
-    if (inputs && typeof inputs.referenceWidth === "number") { const k = `${inputs.referenceWidth} × ${inputs.referenceHeight}`; count[k] = (count[k] ?? 0) + 1; }
-    for (const v of Object.values(node)) if (Array.isArray(v)) walk(objs(v));
-    for (const c of objs(node.cases)) walk(objs(c.program));
-  });
-  for (const t of tasks(body)) for (const st of t.steps) walk(programOf(st));
-  for (const sn of snippets(body)) walk(programOf(sn));
-  const fromProg = Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0];
-  if (fromProg) return fromProg;
-  const hasScript = tasks(body).some((t) => t.steps.some((st) => typeof st.script === "string")) || snippets(body).some((sn) => typeof sn.script === "string");
-  return hasScript ? "2400 × 1080" : null;
-}
-

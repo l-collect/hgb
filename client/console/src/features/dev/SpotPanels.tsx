@@ -1,25 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
 import type { DevFrame, JudgeCell, Sample, SampleText } from "./api";
-import { toPicture, type Size } from "./coords";
+import { searchBox, type Placed } from "./layout";
 import { FrameView } from "./FrameReplay";
 import { halfInside, textMatches } from "./textMatch";
 import s from "./SpotPanels.module.css";
 
 /**
- * The script editor's popovers beside 选图 and 在画面上选 (UI v8, 脚本编辑器浮层稿): what a `"字"@区域` reads on a
+ * The script editor's popovers (UI v8, 脚本编辑器浮层稿): what a `"字"@区域` reads on a
  * sample, what a page a line names is and where it leads, and what the screen was where the last trial failed.
  */
 
 /** What 文字条件 and 页面引用 need from the workspace. */
 export interface SpotHost {
-  reference: Size;
   /** The game's samples, newest first. */
   samples: () => Promise<Sample[]>;
   sampleSrc: (id: string) => string;
   /** Reads every text on a sample on the server, as the phone does. */
   recognize: (id: string) => Promise<Sample>;
-  /** A named region's numbers (`@弹窗按钮区`), null when there is none. */
-  region: (name: string) => number[] | null;
+  /** What a name after @ stands for (an area, an element's box), null when the UI library has none. */
+  region: (name: string) => Placed | null;
   page: (id: string) => PageInfo | null;
   /** The sample a template was cut from, when known. */
   templateSample: (name: string) => string | null;
@@ -52,16 +51,6 @@ const PREV = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
 const NEXT = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 const pct = (r: number[], w: number, h: number) => ({ left: `${r[0] / w * 100}%`, top: `${r[1] / h * 100}%`, width: `${r[2] / w * 100}%`, height: `${r[3] / h * 100}%` });
-/**
- * Where a region written in reference numbers lies on a sample, as the engine places it (ScreenLayout): scaled by
- * height, then docked as the anchor says; with no anchor and another width, each of centre, left and right.
- */
-function placesOf(ref: number[], sample: Sample, reference: Size, anchor: string | null): number[][] {
-  const r = toPicture(ref, [sample.width, sample.height], reference);
-  const dW = sample.width - reference[0] * (sample.height / reference[1]);
-  const shifts = anchor === "左" ? [0] : anchor === "中" ? [dW / 2] : anchor === "右" ? [dW] : Math.abs(dW) < 1 ? [0] : [dW / 2, 0, dW];
-  return shifts.map((d) => [Math.round(r[0] + d), r[1], r[2], r[3]]);
-}
 const failText = (e: unknown) => e instanceof Error && e.message ? e.message : "没成功，稍后再试";
 const plain = (t: string) => t.replace(/\s+/g, "");
 
@@ -73,42 +62,34 @@ function useSamples(host: SpotHost) {
 }
 
 /** 文字条件: the line's region on a sample, the texts read there, and whether the quoted text is among them. */
-export function TextPanel({ line, text, region, whole, absent = false, host, onReplace, onEditRegion, onClose }: { line: number; text: string;
-  /** The line wants the text not there (`没有 "字"@区域`): reading it is what fails. */
+export function TextPanel({ line, text, region, whole, absent = false, host, onReplace, onClose }: { line: number; text: string;
+  /** The line wants the text not there (`没 "字"@区域`): reading it is what fails. */
   absent?: boolean;
-  /** The region's numbers or name as the line writes it. */
-  region: string; whole: boolean; host: SpotHost; onReplace: (text: string) => void; onEditRegion: (() => void) | null; onClose: () => void }) {
+  /** The area or element the line names. */
+  region: string; whole: boolean; host: SpotHost; onReplace: (text: string) => void; onClose: () => void }) {
   const [samples, setSamples] = useSamples(host);
   const [pick, setPick] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  // `@右:100,200,300,400` / `@左:弹窗按钮区`: the anchor says where a sample of another width puts the region.
-  const anchor = /^([左中右]):/.exec(region)?.[1] ?? null;
-  const ref = useMemo(() => {
-    const bare = region.replace(/^[左中右]:/, "");
-    const nums = bare.split(/[,，]/).map((x) => Number(x.trim()));
-    return nums.length === 4 && nums.every(Number.isFinite) ? nums : host.region(bare);
-  }, [region, host]);
+  const ref = useMemo(() => host.region(region), [region, host]);
   const seen = (t: SampleText) => whole ? plain(t.text) === plain(text) : textMatches(t.text, text);
   const sample = useMemo(() => {
     if (!samples?.length) return null;
     const chosen = samples.find((x) => x.id === pick);
     if (chosen) return chosen;
     // A sample where the text is seen in the region, else anywhere, else the newest.
-    const inRegion = (x: Sample) => ref ? placesOf(ref, x, host.reference, anchor).some((r) => x.texts.some((t) => t.box.length === 4 && halfInside(t.box, r) && seen(t))) : false;
+    const inRegion = (x: Sample) => !!ref && x.texts.some((t) => t.box.length === 4 && halfInside(t.box, searchBox(ref, [x.width, x.height])) && seen(t));
     return samples.find(inRegion) ?? samples.find((x) => x.texts.some(seen)) ?? samples[0];
   }, [samples, pick, ref, text, whole]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Where the engine may put the region on this sample (one place, or each docking when the width differs and no
-  // anchor says): drawn at the one that reads the text, else the first; read in all of them.
-  const places = sample && ref ? placesOf(ref, sample, host.reference, anchor) : [];
-  const px = places.find((r) => sample!.texts.some((t) => t.box.length === 4 && halfInside(t.box, r) && seen(t))) ?? places[0] ?? null;
+  // Where the phone looks on this sample (the area placed by its layer and anchor, and a little around it).
+  const px = sample && ref ? searchBox(ref, [sample.width, sample.height]) : null;
   const inside = sample && px ? sample.texts.filter((t) => t.box.length === 4 && halfInside(t.box, px)) : [];
   const near = sample && px ? sample.texts.filter((t) => t.box.length === 4 && !halfInside(t.box, px))
     .map((t) => ({ t, d: Math.hypot(t.box[0] + t.box[2] / 2 - (px[0] + px[2] / 2), t.box[1] + t.box[3] / 2 - (px[1] + px[3] / 2)) }))
     .sort((a, b) => a.d - b.d).slice(0, 2).map((x) => x.t) : [];
   const found = inside.some(seen);
   // A text with a quote mark in it would end the quoted text early: not offered.
-  const words = Array.from(new Set(inside.map((t) => t.text.trim()).filter((t) => t && !/["“”]/.test(t))));
+  const words = Array.from(new Set(inside.map((t) => t.text.trim()).filter((t) => t && !t.includes("\""))));
   const tryIt = async () => {
     if (!sample) return;
     setBusy(true); setSaid(null);
@@ -148,7 +129,6 @@ export function TextPanel({ line, text, region, whole, absent = false, host, onR
       </>}
     <div className={s.btns}>
       <button type="button" className={`${s.btn} ${s.primary}`} disabled={!sample || busy} onClick={() => void tryIt()}>{busy ? "读字中…" : "在画面上试一下"}</button>
-      {onEditRegion && <button type="button" className={s.btn} onClick={onEditRegion}>改区域</button>}
     </div>
   </div>;
 }

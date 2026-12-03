@@ -27,7 +27,7 @@ const MORE_KEYS = ["description", "required", "readOnly", "visibleWhen", "stepId
  * 新建配置项 (ConfigDialog.dc.html): 简约 asks only the name, the type, the range or options and the default; 更多 opens
  * (440 → 720 wide, the lower part sliding open) onto 编号, 说明, 必填, 只读, 显示条件, 归在, 小标题. Which one shows is
  * remembered; closed, a dot by 更多 says something changed in there. 保存 writes the field into the draft and answers
- * its id; 取消 answers null. [kinds] keeps the type to those (a `按设置` asks for a switch or a choice).
+ * its id; 取消 answers null. [kinds] keeps the type to those (a branch asks for a switch or a choice).
  */
 export function NewConfigDialog({ taskId, stepId, preset, place, onDone, kinds }: { taskId: string; stepId?: string; preset?: ConfigPreset; place?: string;
   onDone: (fieldId: string | null) => void; kinds?: ("number" | "switch" | "choice" | "multi" | "other")[] }) {

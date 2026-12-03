@@ -49,7 +49,7 @@ export function useFieldOps(taskId: string) {
   /**
    * The task with the field [from] replaced by [next] (id [to]) and every place that names it following: field
    * conditions, run conditions, the trigger, the step scripts; [values] (old option value → new) renamed in the
-   * conditions and in the value lines under `按设置`.
+   * conditions and in every `设置.x = 值`.
    */
   const renamed = (task: Obj, from: string, to: string, next: Obj, values: Record<string, string>): Obj => {
     const cond = (c: Json | undefined): Obj => {
@@ -74,7 +74,7 @@ export function useFieldOps(taskId: string) {
 
   /**
    * Saves [next] over the field [oldId]: put when nothing else changes, else the task with every reference renamed —
-   * a new id, and [values] (old option value → new value) in the 按设置 value lines and conditions; test values follow.
+   * a new id, and [values] (old option value → new value) in every `设置.x = 值` and condition; test values follow.
    * Refused (a problem in words) when a snippet reads the field and its id or values change. Null when saved.
    */
   const save = useCallback(async (oldId: string, next: Obj, values: Record<string, string> = {}): Promise<string | null> => {
@@ -108,7 +108,7 @@ export function useFieldOps(taskId: string) {
 
   /**
    * Deletes the field [fid] after asking, with the lines that read it: there its default is written in (a number), or
-   * the branch its default takes stays (按设置). True when deleted; a problem in words when it could not be.
+   * the branch its default takes stays. True when deleted; a problem in words when it could not be.
    */
   const remove = useCallback(async (fid: string): Promise<true | false | string> => {
     if (!draft) return false;
@@ -120,10 +120,12 @@ export function useFieldOps(taskId: string) {
     if (blocked) { await ask({ title: `「${str(f.label) ?? fid}」还不能删`, body: blocked, ok: "知道了", cancel: "关闭" }); return false; }
     const fallback = fallbackValue(f);
     const label = str(f.label) ?? fid;
+    const stuck = (tasks(body).find((t) => t.id === taskId)?.steps ?? []).map((st, i) => [i, typeof st.script === "string" && !str(st.use) ? inlineInScript(st.script, f, fallback as Json | undefined).left : 0]).filter(([, n]) => n);
+    if (stuck.length) { await ask({ title: `「${label}」还不能删`, body: `${stuck.map(([i, n]) => `步骤 ${i + 1} 有 ${n} 处`).join("，")}按它找字或取数，没有默认值可换。先改这几处`, ok: "知道了", cancel: "关闭" }); return false; }
     const yes = await ask({
       title: `删除配置项「${label}」？`,
       body: uses.length
-        ? `用在 ${usesCount(uses)}：${usesText(body, taskId, uses)}。删除后这些地方写回默认 ${valueText(f, fallback)}${f.widget === "SWITCH" || f.widget === "SINGLE_CHOICE" ? "（按设置只留默认那一支）" : ""}。`
+        ? `用在 ${usesCount(uses)}：${usesText(body, taskId, uses)}。删除后这些地方写回默认 ${valueText(f, fallback)}${f.widget === "SWITCH" || f.widget === "SINGLE_CHOICE" ? "（分支只留默认那一支）" : ""}。`
         : `没有脚本读它。${typeName(f.widget)}，默认 ${valueText(f, fallback)}。`,
       ok: "删除", danger: true,
     });
@@ -147,7 +149,7 @@ export function useFieldOps(taskId: string) {
   }, [draft, edits, apply, taskId, game, rewriteEdits]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
-   * 补一支: a value line for [value] (with a `# [label] 时做什么` placeholder) added to each `按设置` on [field] in the
+   * 补一支: a value line for [value] (with a `# [label] 时做什么` placeholder) added to each 分情况 on [field] in the
    * task's own step scripts that does not handle it, saved scripts and unsaved texts alike. A problem in words, or null.
    */
   const addCase = useCallback(async (field: Obj, value: Json, label: string): Promise<string | null> => {

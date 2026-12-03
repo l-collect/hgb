@@ -47,7 +47,7 @@ export function StmtNode({ data, selected }: NodeProps) {
   const [hover, setHover] = useState(false);
   const lk = d.look;
   const rt = runText(d.run);
-  const exitPlace = (id: string): Place => id === "yes" ? { kind: "first", parent: d.line, branch: "children" }
+  const exitPlace = (id: string): Place => id === "yes" || id === "in" ? { kind: "first", parent: d.line, branch: "children" }
     : id === "no" ? { kind: "first", parent: d.line, branch: "else" }
     : id.startsWith("c") ? { kind: "first", parent: Number(id.slice(1)), branch: "children" } : { kind: "after", line: d.line };
   return (
@@ -80,8 +80,7 @@ export function LoopNode({ data, selected }: NodeProps) {
   const board = useBoard();
   const lk = d.look;
   const count = lk.chips.length ? <span className={c.chip}>⚙ {lk.chips[0].label} · {lk.chips[0].value}</span> : null;
-  const head = d.kind === "repeat" ? <>反复 {count ?? lk.body[0]}{count ? " 次" : ""}</>
-    : d.kind === "until" ? <>直到 {lk.body[0]} {count ? <>最多 {count} 次</> : lk.sub}</> : <>逐个 {lk.body[0]}</>;
+  const head = d.kind === "repeat" ? <>反复 {count ?? lk.body[0]}{count ? " 次" : ""}{lk.body[1] ? ` ${lk.body[1]}` : ""}</> : <>逐个 {lk.body[0]}</>;
   const rt = runText(d.run);
   if (d.folded) return (
     <div className={c.loopCard} data-group="loop" data-sel={selected || board.selected === d.line} data-hot={d.hot} data-dim={d.dim} data-run={d.run?.tone}>
@@ -97,7 +96,7 @@ export function LoopNode({ data, selected }: NodeProps) {
       <Handle type="target" position={Position.Left} id="in" className={`${c.in} ${c.hidden}`} isConnectable={false} />
       <div className={c.loopHd}>
         <button type="button" className={c.tog} aria-label="折叠反复" onClick={(e) => { e.stopPropagation(); board.fold(d.line); }}>−</button>
-        <span>{head}</span>{rt && <span className={c.loopRun}>{rt}</span>}
+        <span className={c.loopTitle} title={lk.body.join(" ")}>{head}</span>{rt && <span className={c.loopRun}>{rt}</span>}
       </div>
       {d.issue && <span className={c.badge} data-warning={d.issue.warning || undefined} style={{ top: 12, left: 14 }} title={d.issue.reason}>{d.issue.warning ? "提醒" : "1 错"} · {d.issue.reason}</span>}
       <Handle type="source" position={Position.Right} id="out" className={`${c.out} ${c.hidden}`} isConnectable={false} />

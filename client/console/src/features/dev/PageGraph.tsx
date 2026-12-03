@@ -6,6 +6,7 @@ import { uniqueId } from "./HomePage";
 import { idOf } from "./NameButton";
 import { arr, isObj, nodeDigest, objs, str, target } from "./model";
 import w from "./Wb.module.css";
+import { defaultAnchor, REF } from "./layout";
 import { PickOnScreen } from "./ScreenPick";
 import g from "./Game.module.css";
 
@@ -163,11 +164,15 @@ export function PageDefForm({ page, known, taken = [], onSave, onDelete, onCance
   );
   const [stateId, setStateId] = useState(typeof written === "string" ? written : str(known[0]?.id) ?? "");
   const [words, setWords] = useState(isObj(written) ? arr(written.text).map((c) => (isObj(c) ? str(c.text) : str(c)) ?? "").join("、") : "");
-  const firstWithin = isObj(written) ? arr(written.text).map((c) => isObj(c) ? arr(c.within) : []).find((r) => r.length === 4) : undefined;
-  const [within, setWithin] = useState((firstWithin ?? [0, 0, 2400, 1080]).join(","));
+  const first = isObj(written) ? objs(written.text).find((c) => arr(c.within).length === 4) : undefined;
+  const firstWithin = first ? arr(first.within) : undefined;
+  // Where the region docks (an element anchor): kept while its numbers are, else what was drawn, else the third it is in.
+  const [docked, setDocked] = useState<{ at: string; anchor: string } | null>(first && str(first.anchor) ? { at: arr(first.within).join(","), anchor: str(first.anchor)! } : null);
+  const [within, setWithin] = useState((firstWithin ?? [0, 0, ...REF]).join(","));
   const chosen = idOf(wanted) || idOf(name);
   const list = words.split(/[、,，\s]+/).map((x) => x.trim()).filter(Boolean);
   const region = within.split(/[,，\s]+/).map(Number).filter((n) => Number.isFinite(n));
+  const anchor = docked?.at === region.join(",") ? docked.anchor : defaultAnchor(region);
   const prioNum = Number(priority);
   const condOk = mode === "keep" ? isComplexInline : mode === "state" ? !!stateId : list.length > 0 && region.length === 4 && region[2] > 0 && region[3] > 0;
   const ready = name.trim() && (page || chosen) && condOk && Number.isInteger(prioNum) && prioNum >= -100 && prioNum <= 100;
@@ -191,14 +196,14 @@ export function PageDefForm({ page, known, taken = [], onSave, onDelete, onCance
           : <div className={g.pair}>
             <input aria-label="文字" style={{ flex: "2 1 150px" }} value={words} onChange={(e) => setWords(e.target.value)} placeholder="结界突破" />
             <input aria-label="区域 x,y,宽,高" style={{ flex: "1 1 140px" }} value={within} onChange={(e) => setWithin(e.target.value)} />
-            <PickOnScreen value={region.length === 4 ? region : null} onPick={(v) => setWithin(v.join(","))} />
+            <PickOnScreen value={region.length === 4 ? region : null} anchor={anchor} onPick={(v, a) => { setWithin(v.join(",")); setDocked({ at: v.join(","), anchor: a }); }} />
           </div>}
       </div>
       <div className={g.pair}>
         <button type="button" className={`${w.btn} ${w.primary}`} disabled={!ready} onClick={() => {
           const id = str(page?.id) ?? uniqueId(chosen, taken, "page");
           const state: Json = mode === "keep" && written !== undefined ? written : mode === "state" ? stateId
-            : { id, text: list.map((t) => ({ text: t, minimumConfidence: 0.8, within: region, contains: true })) };
+            : { id, text: list.map((t) => ({ text: t, minimumConfidence: 0.8, within: region, anchor, contains: true })) };
           const { priority: _p, ...kept } = page ?? {};
           onSave({ ...kept, id, name: name.trim(), state, ...(prioNum !== 0 ? { priority: prioNum } : {}) });
         }}>保存</button>

@@ -5,6 +5,7 @@ import { uniqueId } from "./HomePage";
 import { idOf } from "./NameButton";
 import { arr, isObj, objs, str } from "./model";
 import w from "./Wb.module.css";
+import { defaultAnchor, REF } from "./layout";
 import { PickOnScreen } from "./ScreenPick";
 import g from "./Game.module.css";
 
@@ -26,8 +27,11 @@ export function InterruptionForm({ page, lib, known, taken = [], onSave, onDelet
   const [byState, setByState] = useState(typeof written === "string" || (!page && known.length > 0));
   const [stateId, setStateId] = useState(typeof written === "string" ? written : str(known[0]?.id) ?? "");
   const [words, setWords] = useState(isObj(written) ? arr(written.text).map((c) => (isObj(c) ? str(c.text) : str(c)) ?? "").join("、") : "");
-  const firstWithin = isObj(written) ? arr(written.text).map((c) => isObj(c) ? arr(c.within) : []).find((r) => r.length === 4) : undefined;
-  const [within, setWithin] = useState((firstWithin ?? [0, 0, 2400, 1080]).join(","));
+  const first = isObj(written) ? objs(written.text).find((c) => arr(c.within).length === 4) : undefined;
+  const firstWithin = first ? arr(first.within) : undefined;
+  // Where the region docks (an element anchor): kept while its numbers are, else what was drawn, else the third it is in.
+  const [docked, setDocked] = useState<{ at: string; anchor: string } | null>(first && str(first.anchor) ? { at: arr(first.within).join(","), anchor: str(first.anchor)! } : null);
+  const [within, setWithin] = useState((firstWithin ?? [0, 0, ...REF]).join(","));
   const [use, setUse] = useState(str(page?.use) ?? str(lib[0]?.id) ?? "");
   const [choices, setChoices] = useState<{ id: string; name: string; use: string }[]>(() =>
     objs(page?.choices).map((c) => ({ id: str(c.id) ?? "", name: str(c.name) ?? "", use: str(c.use) ?? str(lib[0]?.id) ?? "" })));
@@ -36,6 +40,7 @@ export function InterruptionForm({ page, lib, known, taken = [], onSave, onDelet
   const chosen = idOf(wanted) || idOf(name);
   const list = words.split(/[、,，\s]+/).map((x) => x.trim()).filter(Boolean);
   const region = within.split(/[,，\s]+/).map(Number).filter((n) => Number.isFinite(n));
+  const anchor = docked?.at === region.join(",") ? docked.anchor : defaultAnchor(region);
   const multi = choices.length > 0;
   const choicesOk = !multi || (choices.length >= 2 && choices.every((c) => (idOf(c.id) || idOf(c.name)) && c.name.trim() && c.use)
     && new Set(choices.map((c) => idOf(c.id) || idOf(c.name))).size === choices.length);
@@ -45,7 +50,7 @@ export function InterruptionForm({ page, lib, known, taken = [], onSave, onDelet
     const id = str(page?.id) ?? uniqueId(chosen, taken, "page");
     // Written in full: a page wait looks for every word within a region, with a confidence to clear. A popup's line
     // is a whole sentence, so any line holding the words counts.
-    const state: Json = byState ? stateId : { id, text: list.map((t) => ({ text: t, minimumConfidence: 0.8, within: region, contains: true })) };
+    const state: Json = byState ? stateId : { id, text: list.map((t) => ({ text: t, minimumConfidence: 0.8, within: region, anchor, contains: true })) };
     // What the form does not edit (a snippet's arguments in "with") stays as written; the same snippet keeps them.
     const { maximum: _, with: given, choices: _c, use: _u, ...kept } = page ?? {};
     const builtChoices = choices.map((c) => ({ id: idOf(c.id) || idOf(c.name), name: c.name.trim(), use: c.use }));
@@ -72,7 +77,7 @@ export function InterruptionForm({ page, lib, known, taken = [], onSave, onDelet
           : <div className={g.pair}>
             <input aria-label="字" style={{ flex: "2 1 160px" }} value={words} onChange={(e) => setWords(e.target.value)} placeholder="已断开游戏服务器" />
             <input aria-label="区域 x,y,宽,高" style={{ flex: "1 1 140px" }} value={within} onChange={(e) => setWithin(e.target.value)} />
-            <PickOnScreen value={region.length === 4 ? region : null} onPick={(v) => setWithin(v.join(","))} />
+            <PickOnScreen value={region.length === 4 ? region : null} anchor={anchor} onPick={(v, a) => { setWithin(v.join(",")); setDocked({ at: v.join(","), anchor: a }); }} />
           </div>}
       </div>
       <div className={g.f}>

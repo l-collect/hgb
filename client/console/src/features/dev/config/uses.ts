@@ -1,17 +1,17 @@
 import type { Json, Obj } from "../api";
 import { isObj, objs, str, tasks } from "../model";
-import { caseValue, readsOf, stripComment, type SettingRead } from "../settingUse";
+import { caseName, caseTakes, readsOf, stripComment, valueWord, type Loc, type SettingRead } from "../settingUse";
 
 /**
  * Where a task's scripts read a setting, and the two rewrites a setting's id needs: renaming it everywhere ({x},
- * {x|n}, 按设置 x), and putting its default back where it was read (when it is deleted).
+ * {x|n}, 设置.x), and putting its default back where it was read (when it is deleted).
  */
 
 /** A line reading a setting: in a step's own script, or (with [snippet]) in a snippet that step runs or calls. */
 export interface FieldUse { stepId: string; line: number; snippet?: string }
 
 /**
- * Every line of [taskId]'s steps that reads [fieldId] ({x}, {x|n} or 按设置 x), by step and line (1-based): the step's
+ * Every line of [taskId]'s steps that reads [fieldId] ({x}, {x|n} or 设置.x), by step and line (1-based): the step's
  * own script, and the snippets it runs (用 on the step) or calls (`用 片段` lines), each snippet line once.
  */
 export function fieldUses(body: Obj, taskId: string, fieldId: string): FieldUse[] {
@@ -77,19 +77,15 @@ export function withEdits(body: Obj, taskId: string, edits: Record<string, strin
   }) }) };
 }
 
-/** [script] with every read of [from] written as [to]: {from} → {to}, {from|3} → {to|3}, 按设置 from → 按设置 to. */
+/** [script] with every read of [from] written as [to]: {from} → {to}, {from|3} → {to|3}, 设置.from → 设置.to. */
 export function renameInScript(script: string, from: string, to: string): string {
-  const reads = readsOf(script).reads.filter((r) => r.field === from);
-  if (!reads.length) return script;
+  return putAt(script, readsOf(script).reads.filter((r) => r.field === from).flatMap((r) => r.names.map((at) => ({ ...at, text: to }))));
+}
+/** [script] with each place's text put in, from the line's end so the columns before stay right. */
+function putAt(script: string, puts: (Loc & { text: string })[]): string {
+  if (!puts.length) return script;
   const lines = script.split("\n");
-  // From the line's end, so the columns before stay right.
-  const byLine = new Map<number, SettingRead[]>();
-  for (const r of reads) byLine.set(r.line, [...(byLine.get(r.line) ?? []), r]);
-  for (const [line, rs] of byLine) {
-    let text = lines[line - 1];
-    for (const r of [...rs].sort((a, b) => b.col - a.col)) text = text.slice(0, r.col) + to + text.slice(r.col + r.len);
-    lines[line - 1] = text;
-  }
+  for (const p of [...puts].sort((a, b) => b.line - a.line || b.col - a.col)) lines[p.line - 1] = lines[p.line - 1].slice(0, p.col) + p.text + lines[p.line - 1].slice(p.col + p.len);
   return lines.join("\n");
 }
 
@@ -99,8 +95,9 @@ const blank = (s: string) => !stripComment(s).trim();
 
 /**
  * [script] with [field]'s reads replaced by fixed values, as when the setting is deleted: each {x} by its `|n` or
- * [fallback], each `按设置 x` by the lines of the branch the default takes (its own value, else 其他), moved out one
- * level; a branch with no such line goes. [left]: the {x} with no number to put there (kept as they are).
+ * [fallback], each 分情况 or 如果 on it by the lines of the branch the default takes (its own value, else 其他 / 否则),
+ * moved out one level; a branch with no such line goes, and so does 输了. [left]: the reads with nothing to put there (a
+ * text looked for, an {x} without a number), kept as they are.
  */
 export function inlineInScript(script: string, field: Obj, fallback: Json | undefined): { script: string; left: number } {
   const fid = String(field.id);
@@ -115,23 +112,31 @@ export function inlineInScript(script: string, field: Obj, fallback: Json | unde
     const open = text.lastIndexOf("{", r.col), close = text.indexOf("}", r.col);
     const value = r.fallback ?? (typeof fallback === "number" || typeof fallback === "string" ? String(fallback) : null);
     if (open < 0 || close < 0 || value === null || !/^-?\d+(\.\d+)?$/.test(value)) { left++; continue; }
-    lines[r.line - 1] = text.slice(0, open) + value + text.slice(close + 1);
+    lines[r.line - 1] = text.slice(0, open) + (r.divide ? Math.max(1, Math.floor(Number(value) / r.divide)) : value) + text.slice(close + 1);
   }
-  // Branches from the last one up, so the line numbers above stay right.
-  const branches = reads.filter((r): r is Extract<SettingRead, { kind: "branch" }> => r.kind === "branch").sort((a, b) => b.line - a.line);
-  for (const b of branches) {
+  // A text looked for: the default words in its place, when there are any.
+  for (const r of reads.filter((x) => x.kind === "text").sort((a, b) => b.line - a.line || b.names[0].col - a.names[0].col)) {
+    const at = r.names[0], text = lines[at.line - 1], from = at.col - 4, to = at.col + at.len + 1;
+    if (typeof fallback === "string" && fallback.trim() && !/["“”\r\n]/.test(fallback) && text.slice(from, at.col) === "{设置." && text[to - 1] === "}") lines[at.line - 1] = text.slice(0, from) + fallback + text.slice(to);
+    else left++;
+  }
+  // Branches one by one, the last first, each read again: what one leaves moves the lines of those around it.
+  for (;;) {
+    const b = readsOf(lines.join("\n")).reads.filter((r): r is Extract<SettingRead, { kind: "branch" }> => r.kind === "branch" && r.field === fid).at(-1);
+    if (!b) break;
     const head = b.line - 1;
     const base = indentOf(lines[head]);
-    let end = head + 1;
-    while (end < lines.length && (blank(lines[end]) || indentOf(lines[end]) > base)) end++;
-    while (end > head + 1 && blank(lines[end - 1])) end--;
-    const want = b.cases.find((c) => { const v = caseValue(field, c); return v?.value !== undefined && JSON.stringify(v.value) === JSON.stringify(fallback); })
-      ?? b.cases.find((c) => caseValue(field, c)?.otherwise);
+    const blockEnd = (from: number) => { let e = from + 1; while (e < lines.length && (blank(lines[e]) || indentOf(lines[e]) > base)) e++; while (e > from + 1 && blank(lines[e - 1])) e--; return e; };
+    let end = blockEnd(head);
+    // A 如果's 否则 is the next line at its own level: it goes with it.
+    let next = end; while (next < lines.length && blank(lines[next])) next++;
+    if (b.form === "if" && next < lines.length && indentOf(lines[next]) === base && stripComment(lines[next]).trim() === "否则") end = blockEnd(next);
+    const want = b.cases.find((c) => caseTakes(field, c, fallback)) ?? b.cases.find((c) => c.otherwise);
     let body: string[] = [];
-    if (want) {
-      const from = want.line; // the line after the value line, 0-based
+    if (want?.body) {
+      const from = want.body; // the line after the one the block is under, 0-based
       let to = from;
-      const own = indentOf(lines[want.line - 1]);
+      const own = indentOf(lines[from - 1]);
       while (to < end && (blank(lines[to]) || indentOf(lines[to]) > own)) to++;
       const kept = lines.slice(from, to);
       const deeper = kept.filter((l) => !blank(l)).reduce((m, l) => Math.min(m, indentOf(l)), Infinity);
@@ -139,22 +144,24 @@ export function inlineInScript(script: string, field: Obj, fallback: Json | unde
       body = kept.map((l) => !l.trim() ? "" : l.slice(Math.min(cut, indentOf(l))));
       while (body.length && !body[body.length - 1].trim()) body.pop();
     }
+    // What a block held alone may not leave it empty (the engine wants a line there): a short pause does nothing.
+    let up = head - 1; while (up >= 0 && (blank(lines[up]) || indentOf(lines[up]) >= base)) up--;
+    const needs = up >= 0 && /^(反复|逐个|用完|如果|入口|善后|跳过|阶段|超出)(\s|$)/.test(lines[up].trim());
+    const others = lines.slice(up + 1, head).concat(lines.slice(end)).some((l, i, all) => !blank(l) && indentOf(l) > indentOf(lines[up] ?? "") && all.slice(0, i).every((x) => blank(x) || indentOf(x) > indentOf(lines[up] ?? "")));
+    if (needs && !others && !body.some((l) => !blank(l))) body.push(`${" ".repeat(base)}等 0.1秒`);
     lines = [...lines.slice(0, head), ...body, ...lines.slice(end)];
   }
   return { script: lines.join("\n"), left };
 }
 
-/** How a value is written on a value line: as it is when it is one word, else in quotes. */
-const caseWord = (x: string) => /^\S+$/.test(x) && !["其他", "没有值"].includes(x) && !/^["“]/.test(x) ? x : `"${x.replace(/"/g, "")}"`;
-
 /**
- * [script] with a value line for [value] (and a `# [label] 时做什么` under it) added to every `按设置 x` on [field]
- * that handles it neither itself nor by 其他: at the end of the block, before its 其他 / 没有值. [added]: how many blocks.
+ * [script] with a line for [value] (and a `# [label] 时做什么` under it) added to every 分情况 on [field] that handles it
+ * neither itself nor by 其他: at the end of the block, before its 其他. [added]: how many blocks.
  */
 export function addCaseInScript(script: string, field: Obj, value: Json, label: string): { script: string; added: number } {
   const fid = String(field.id);
-  const branches = readsOf(script).reads.filter((r): r is Extract<SettingRead, { kind: "branch" }> => r.kind === "branch" && r.field === fid)
-    .filter((b) => !b.cases.some((c) => { const v = caseValue(field, c); return v?.otherwise || (v?.value !== undefined && JSON.stringify(v.value) === JSON.stringify(value)); }))
+  const branches = readsOf(script).reads.filter((r): r is Extract<SettingRead, { kind: "branch" }> => r.kind === "branch" && r.form === "cases" && r.field === fid)
+    .filter((b) => !b.cases.some((c) => c.otherwise || caseTakes(field, c, value)))
     .sort((a, b) => b.line - a.line);
   if (!branches.length) return { script, added: 0 };
   let lines = script.split("\n");
@@ -164,16 +171,13 @@ export function addCaseInScript(script: string, field: Obj, value: Json, label: 
     let end = head + 1;
     while (end < lines.length && (blank(lines[end]) || indentOf(lines[end]) > base)) end++;
     while (end > head + 1 && blank(lines[end - 1])) end--;
-    const tail = b.cases.find((c) => { const v = caseValue(field, c); return v?.otherwise || v?.missing; });
-    const at = tail ? tail.line - 1 : end;
-    const own = b.cases.length ? b.cases[0].col : base + 2;
-    const under = (() => {
-      const first = b.cases[0];
-      const next = first ? lines.slice(first.line, end).find((l) => !blank(l) && indentOf(l) > own) : undefined;
-      return next ? indentOf(next) : own + 2;
-    })();
-    const add = [`${" ".repeat(own)}${caseWord(String(value))}`, `${" ".repeat(under)}# ${label} 时做什么`];
-    lines = [...lines.slice(0, at), ...add, ...lines.slice(at)];
+    const first = lines[b.cases[0].line - 1];
+    const own = indentOf(first);
+    const next = lines.slice(b.cases[0].line, end).find((l) => !blank(l) && indentOf(l) > own);
+    const under = next ? indentOf(next) : own + 2;
+    const taken = b.cases.map((c) => lines[c.line - 1].trim().split(/\s+/)[0]);
+    const add = [`${" ".repeat(own)}${caseName(value, taken)} 设置.${fid} = ${valueWord(value)}`, `${" ".repeat(under)}# ${label} 时做什么`];
+    lines = [...lines.slice(0, end), ...add, ...lines.slice(end)];
   }
   return { script: lines.join("\n"), added: branches.length };
 }
@@ -181,23 +185,8 @@ export function addCaseInScript(script: string, field: Obj, value: Json, label: 
 /** A condition (visibleWhen, a step's when) that tests [fid]. */
 export const tests = (cond: Json | undefined, fid: string) => isObj(cond) && cond.field === fid;
 
-/**
- * [script] with the value lines under each `按设置 [fid]` that say [from] made to say [to] (quoted when it must be,
- * or when it was): what a renamed option value needs.
- */
+/** [script] with every `设置.[fid] = [from]` made to say [to] (in quotes, as a choice's value is written). */
 export function renameValueInScript(script: string, fid: string, from: string, to: string): string {
-  const lines = script.split("\n");
-  let changed = false;
-  for (const r of readsOf(script).reads) {
-    if (r.kind !== "branch" || r.field !== fid) continue;
-    for (const c of r.cases) {
-      if (c.text !== from) continue;
-      const plain = /^\S+$/.test(to) && !["其他", "没有值"].includes(to) && !/^["“]/.test(to);
-      const word = c.quoted || !plain ? `"${to.replace(/"/g, "")}"` : to;
-      const text = lines[c.line - 1];
-      lines[c.line - 1] = text.slice(0, c.col) + word + text.slice(c.col + c.len);
-      changed = true;
-    }
-  }
-  return changed ? lines.join("\n") : script;
+  return putAt(script, readsOf(script).reads.flatMap((r) => r.kind !== "branch" || r.field !== fid ? []
+    : r.cases.filter((c) => !c.otherwise && c.text === from).map((c) => ({ line: c.line, col: c.col, len: c.len, text: valueWord(to) }))));
 }

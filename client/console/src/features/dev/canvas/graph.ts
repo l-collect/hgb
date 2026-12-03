@@ -4,7 +4,9 @@
  */
 import dagre, { graphlib } from "@dagrejs/dagre";
 import type { Edge, Node } from "@xyflow/react";
-import { BLOCKS, CASES, GROUP, LOOPS, limitOf, imageOf, quotedOf, argOf, secondsOf, splitLine, tokens, type Doc, type Group, type Kind, type Place, type Stmt } from "./script";
+import { placeNamed, type UiLib } from "../library";
+import type { Placed } from "../layout";
+import { BLOCKS, CASES, CLAUSES, GROUP, LOOPS, argOf, condOf, limitOf, limits, numbersAfter, oneCond, quotedOf, secondsOf, settingOfCases, splitLine, targetOf, tokens, type Doc, type Group, type Kind, type Place, type Stmt } from "./script";
 
 /** A setting read on a line: shown 「⚙ 名称 · 测试值」. */
 export interface Chip { field: string; label: string; value: string }
@@ -16,7 +18,7 @@ export interface Look {
   /** The one key value top right (a threshold, a count): replaced by the trial's result after one. */
   right: string | null;
   chips: Chip[];
-  thumb: { template?: string; region?: number[] } | null;
+  thumb: { template?: string; place?: Placed } | null;
 }
 export interface Exit { id: string; label: string; tone: "yes" | "no" | "case" }
 export interface Run { tone: "ok" | "bad" | "running"; ms: number; times: number }
@@ -33,7 +35,7 @@ export interface EdgeData extends Record<string, unknown> {
   label: string; tone: "yes" | "no" | "case" | "plain" | "break";
   /** Where a statement goes when one is put on this line. */
   place: Place;
-  /** A branch this line starts: taking the line away takes the branch away. */
+  /** A branch this line starts: taking the line away takes the branch away (a case, a 流程 line). */
   branch: { line: number; which: "yes" | "no" | "case"; caseLine?: number } | null;
   walked: boolean;
 }
@@ -43,34 +45,33 @@ export interface LookCtx {
   test: (field: string) => string | undefined;
   /** Setting reads by line. */
   reads: Map<number, string[]>;
-  regions: Record<string, number[]>;
+  lib: UiLib;
   snippetLines: (name: string) => number | undefined;
 }
 
 const ICON: Partial<Record<Kind, string>> = {
-  go: "→", wait: "⏱", pause: "⌛", longWait: "⌛", launch: "▶", tap: "☝", drag: "↔", scan: "▦", quiz: "?", reset: "↺",
-  ifSee: "◇", ifNot: "◇", ifHas: "◇", ifRed: "◇", ifColor: "◇", cases: "⑂", setting: "⑂", repeat: "⟳", until: "⟳", each: "⟳",
-  exit: "⤴", use: "⧉", result: "⚑", stop: "■", report: "⇪", raw: "…",
+  go: "→", wait: "⏱", pause: "⌛", launch: "▶", restart: "⟲", tap: "☝", drag: "↔", scan: "▦", quiz: "?", reset: "↺", flag: "⚐",
+  if: "◇", cases: "⑂", repeat: "⟳", each: "⟳", exit: "⤴", use: "⧉", result: "⚑", stop: "■", report: "⇪", flow: "⟳", clause: "◈", raw: "…",
 };
 const TITLE: Partial<Record<Kind, string>> = {
-  go: "去", wait: "等", pause: "等一会", longWait: "长等待", launch: "启动游戏", drag: "拖", scan: "扫描网格", quiz: "答题", reset: "清零",
-  ifSee: "如果看到", ifNot: "如果没看到", ifHas: "如果有", ifRed: "如果红点", ifColor: "如果颜色", cases: "分情况", setting: "按配置项分",
-  repeat: "反复", until: "直到", each: "逐个", exit: "跳出", use: "片段", result: "结果", stop: "停下", report: "上报", raw: "原样",
+  go: "去", wait: "等", pause: "等一会", launch: "启动游戏", restart: "重启游戏", drag: "拖", scan: "扫描", quiz: "答题", reset: "清零", flag: "设标志",
+  if: "如果", cases: "分情况", repeat: "反复", each: "逐个", exit: "跳出", use: "片段", result: "结果", stop: "停下", report: "上报", flow: "流程", raw: "原样",
 };
-/** The two exits of a yes/no, said the way the line reads. */
-export const YES_NO: Partial<Record<Kind, [string, string]>> = {
-  ifSee: ["看到", "没看到"], ifNot: ["没看到", "看到"], ifHas: ["有", "没有"], ifRed: ["有红点", "没有"], ifColor: ["够多", "不够"],
-};
-
-/** A condition said short: `"进攻"@区域 且 没看到 图 x@…` → 「进攻 且 没看到 x」. */
-export function condText(code: string): string {
-  return tokens(code).map((t) => t.quoted ? t.text : t.text).filter((w) => w && w !== "图").join(" ").replace(/\s+/g, " ").trim();
+/** The two exits of a 如果. */
+export const YES_NO: Partial<Record<Kind, [string, string]>> = { if: ["是", "否"] };
+/** The lines of a 流程 that are no card of their own: said on the flow's card, edited in its drawer. */
+export const HIDDEN = new Set(["标志", "收尾"]);
+/** The line whose card stands for [s] (a 否则, a case, a 超出, a flow's 标志 and 收尾 have none of their own). */
+export function cardLine(s: Stmt): number {
+  let x = s;
+  while (x.parent && (x.kind === "else" || x.kind === "case" || x.kind === "overflow" || x.kind === "clause" && HIDDEN.has(x.word) || x.parent.kind === "raw")) x = x.parent;
+  return x.line;
 }
-const nums = (s: string | null | undefined) => {
-  if (!s) return null;
-  const v = s.replace(/^[左中右]:/, "").split(/[,，]/).map((x) => Number(x.trim()));
-  return v.length === 4 && v.every(Number.isFinite) ? v : null;
-};
+
+/** A condition said short: `"进攻"@区域 且 没 页面.x` → 「进攻 且 没 x」. */
+export function condText(code: string): string {
+  return tokens(code).map((t) => t.quoted ? t.text.replace(/^\{设置\.(.+)\}$/, "⚙$1") : t.text.replace(/^(?!设置|计|标志|见过)[^.\s]+\.(?=[^.\s]+$)/, "")).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+}
 
 /** What a statement's card says. */
 export function look(s: Stmt, raw: string, ctx: LookCtx): Look {
@@ -78,38 +79,49 @@ export function look(s: Stmt, raw: string, ctx: LookCtx): Look {
   const rest = code.slice(s.word.length).trim();
   const g = GROUP[s.kind];
   const chips: Chip[] = (ctx.reads.get(s.line) ?? []).map((f) => ({ field: f, label: ctx.label(f) ?? f, value: ctx.test(f) ?? "—" }));
-  const sec = limitOf(code, "秒"), times = limitOf(code, "次"), hops = limitOf(code, "步");
-  const plainNum = (l: { value: string } | null, unit: string) => l && !l.value.startsWith("{") ? `${l.value} ${unit}` : null;
-  const withoutLimits = (c: string) => { let x = c; for (const u of ["秒", "次", "步"]) { const l = limitOf(x, u); if (l) x = (x.slice(0, l.from) + x.slice(l.to)).trim(); } return x; };
-  const region = (() => { const t = tokens(code).find((x) => x.at !== null); if (!t) return null; return nums(t.at) ?? ctx.regions[t.at!.replace(/^[左中右]:/, "")] ?? null; })();
-  const im = imageOf(code);
+  const num = (unit: string) => { const l = limitOf(code, unit); return l && !l.value.startsWith("{") ? `${l.value} ${unit}` : null; };
+  const sec = num("秒"), times = num("次");
+  const cond = condOf(s, code)?.value ?? null;
+  /** The picture: the first element or area the line names. */
+  const thumb = ((): Look["thumb"] => {
+    for (const t of tokens(code).slice(1)) {
+      const name = t.at ?? (t.quoted ? null : t.text); if (!name) continue;
+      const place = placeNamed(ctx.lib, name); if (place) return { place, template: ctx.lib.elements.get(name)?.template };
+    }
+    return null;
+  })();
   const base: Look = { icon: ICON[s.kind] ?? "·", title: TITLE[s.kind] ?? s.word, group: g, body: [], sub: null, right: null, chips, thumb: null };
+  const most = sec ? `最多 ${sec}` : null;
   switch (s.kind) {
-    case "go": return { ...base, body: [argOf(code)?.value ?? "—"], sub: plainNum(hops, "步") ? `最多 ${plainNum(hops, "步")}` : null };
-    case "wait": return { ...base, body: [condText(withoutLimits(rest)) || "—"], sub: plainNum(sec, "秒") ? `最多 ${plainNum(sec, "秒")}` : null, thumb: im ? { template: im.name, region: region ?? undefined } : region ? { region } : null };
-    case "pause": case "longWait": { const v = secondsOf(code)?.value ?? rest; return { ...base, body: [v.startsWith("{") ? "" : `${v} 秒`].filter(Boolean), sub: s.kind === "longWait" ? "放宽看门狗" : null }; }
+    case "go": case "quiz": case "reset": case "report": case "flag": return { ...base, body: [condText(rest) || "—"] };
+    case "wait": return { ...base, body: [condText(cond ?? "") || "—"], sub: most, thumb };
+    case "pause": { const v = secondsOf(code)?.value ?? rest; return { ...base, body: v.startsWith("{") ? [] : [`${v} 秒`] }; }
     case "launch": return { ...base, body: ["启动并等到前台"] };
+    case "restart": return { ...base, body: ["关掉再打开"] };
     case "tap": {
-      const target = withoutLimits(rest).replace(/\s+计\s+\S+/, "");
-      return { ...base, title: s.word, body: [condText(target) || "—"], right: im?.threshold ? `像到 ${im.threshold}` : plainNum(times, "次") ? `最多 ${plainNum(times, "次")}` : null,
-        sub: plainNum(sec, "秒") ? `最多等 ${plainNum(sec, "秒")}` : null, thumb: im ? { template: im.name, region: region ?? undefined } : region ? { region } : null };
+      const t = targetOf(code);
+      const beside = /\s偏\s+(\S+)/.exec(t ? code.slice(t.to) : "");
+      return { ...base, title: "点", body: [`${condText(t?.value ?? "") || "—"}${beside ? ` 偏 ${beside[1]}` : ""}`], right: times ? `最多 ${times}` : null, sub: most, thumb };
     }
-    case "drag": return { ...base, body: [condText(rest)], thumb: region ? { region } : null };
-    case "scan": return { ...base, body: [rest.split(":")[0].trim()], right: `${s.children.length} 种` };
-    case "quiz": case "reset": case "report": return { ...base, body: [condText(rest) || "—"] };
-    case "ifSee": case "ifNot": case "ifHas": case "ifRed": case "ifColor":
-      return { ...base, body: [condText(withoutLimits(rest)) || (s.kind === "ifRed" ? "红点" : "—")], right: im?.threshold ? `像到 ${im.threshold}` : null,
-        sub: plainNum(sec, "秒") ? `最多等 ${plainNum(sec, "秒")}` : null, thumb: im ? { template: im.name, region: region ?? undefined } : region ? { region } : null };
-    case "cases": return { ...base, right: `${s.children.length} 种`, body: s.children.slice(0, 2).map((c) => c.word), sub: plainNum(sec, "秒") ? `最多等 ${plainNum(sec, "秒")}` : null };
-    case "setting": {
-      const f = argOf(code)?.value ?? "";
-      return { ...base, right: `${s.children.length} 种`, body: [], chips: [{ field: f, label: ctx.label(f) ?? f, value: ctx.test(f) ?? "—" }] };
+    case "drag": return { ...base, body: [condText(rest)], thumb };
+    case "scan": return { ...base, body: [condText(rest) || "—"], right: `${s.children.length} 种` };
+    case "if": return { ...base, body: [condText(cond ?? "") || "—"], sub: /\s看刚才(\s|$)/.test(code) ? "看刚才的画面" : most, thumb: cond && oneCond(cond) ? thumb : null };
+    case "cases": {
+      const f = settingOfCases(s);
+      return f ? { ...base, title: "按配置项分", right: `${s.children.length} 种`, chips: [{ field: f, label: ctx.label(f) ?? f, value: ctx.test(f) ?? "—" }] }
+        : { ...base, right: `${s.children.length} 种`, body: s.children.slice(0, 2).map((c) => c.word), sub: most };
     }
-    case "repeat": return { ...base, body: [times && !times.value.startsWith("{") ? `最多 ${times.value} 次` : "最多"], right: null };
-    case "until": return { ...base, body: [condText(withoutLimits(rest))], sub: times && !times.value.startsWith("{") ? `最多 ${times.value} 次` : null };
+    case "repeat": return { ...base, body: [times ? `最多 ${times}` : "最多", cond ? `直到 ${condText(cond)}` : ""].filter(Boolean) };
     case "each": return { ...base, body: [rest] };
     case "exit": return { ...base, body: ["跳出反复"] };
-    case "use": { const n = argOf(code)?.value ?? ""; const c = ctx.snippetLines(n); return { ...base, body: [n], right: c ? `${c} 句` : null, sub: "双击进入片段" }; }
+    case "use": { const n = argOf(code)?.value ?? ""; const c = ctx.snippetLines(n); return { ...base, title: s.parent?.kind === "flow" ? "阶段片段" : "片段", body: [n], right: c ? `${c} 句` : null, sub: "双击进入片段" }; }
+    case "flow": {
+      const top = limits(code)[0], long = numbersAfter(code, "最长", ["分钟"])[0];
+      const said = [top && !top.value.startsWith("{") ? `最多 ${top.value} ${top.unit}` : "", long && !long.value.startsWith("{") ? `最长 ${long.value} 分钟` : ""].filter(Boolean).join(" · ");
+      return { ...base, body: [argOf(code)?.value ?? "—", said].filter(Boolean), right: `${s.children.filter((c) => c.word === "阶段").length} 阶段` };
+    }
+    case "clause": return { ...base, title: s.word, body: [argOf(code)?.value ?? "", cond ? condText(cond) : ""].filter(Boolean), right: ["可停", "记 胜", "记 败", "轮末"].filter((x) => s.word === "阶段" && new RegExp(`\\s${x}(\\s|$)`).test(code)).join(" ") || null,
+      sub: s.word === "结束" || s.word === "停" ? quotedOf(code)?.value ?? null : null, thumb: cond && oneCond(cond) ? thumb : null };
     case "result": case "stop": return { ...base, body: [quotedOf(code)?.value ?? rest] };
     default: return { ...base, body: [code] };
   }
@@ -121,10 +133,9 @@ export const W = 176, W_IF = 188, HEAD = 30, LINE = 20, SUB = 18, THUMB = 46, PA
 export function sizeOf(lk: Look, kind: Kind): [number, number] {
   const w = GROUP[kind] === "if" ? W_IF : W;
   if (kind === "exit") return [120, 34];
-  const lines = Math.min(2, lk.body.length) + (lk.chips.length && kind !== "setting" ? 0 : 0);
+  const lines = Math.min(2, lk.body.length);
   const chipLine = lk.chips.length ? LINE + 2 : 0;
-  const caseLines = kind === "cases" || kind === "setting" || kind === "scan" ? 0 : 0;
-  return [w, HEAD + Math.max(1, lines) * LINE + chipLine + caseLines + (lk.sub ? SUB : 0) + (lk.thumb ? THUMB : 0) + PAD];
+  return [w, HEAD + Math.max(1, lines) * LINE + chipLine + (lk.sub ? SUB : 0) + (lk.thumb ? THUMB : 0) + PAD];
 }
 
 // ---- the graph
@@ -192,28 +203,37 @@ export function build({ doc, ctx, folded, run, walked, issues, hot }: BuildIn): 
   };
   const plainOut = (id: string, s: Stmt): Out => ({ source: id, handle: "out", label: "", tone: "plain", place: { kind: "after", line: s.line }, branch: null });
 
+  /** A 流程's lines, each a card of its own hanging from [from]: it is told by its screen, its lines follow, and the round starts over. */
+  const clauses = (sc: Scope, list: Stmt[], from: (c: Stmt) => Out) => { for (const c of [...list].reverse()) if (!HIDDEN.has(c.word)) stmt(sc, c, [from(c)]); };
   const stmt = (sc: Scope, s: Stmt, entries: Out[]): { outs: Out[]; breaks: Out[] } => {
     count++;
     const lk = look(s, doc.lines[s.line - 1], ctx);
     const issue = issues.get(s.line) ?? null;
     if (LOOPS.has(s.kind)) return loop(sc, s, lk, entries, issue);
-    const isFold = folded.has(s.line) && (BLOCKS.has(s.kind) || CASES.has(s.kind));
+    const isFold = folded.has(s.line) && (BLOCKS.has(s.kind) || CASES.has(s.kind) || s.kind === "flow");
+    const over = s.kind === "clause" ? s.children.find((k) => k.kind === "overflow") : undefined;
     const exits: Exit[] = [];
     const yn = YES_NO[s.kind];
     if (yn) exits.push({ id: "yes", label: yn[0], tone: "yes" }, { id: "no", label: yn[1], tone: "no" });
-    if (CASES.has(s.kind)) s.children.forEach((c, i) => exits.push({ id: `c${c.line}`, label: caseLabel(s, c, ctx), tone: i === s.children.length - 1 && /^(其他|无|没有值)$/.test(c.word) ? "no" : "case" }));
-    const terminal = s.kind === "stop" || s.kind === "exit";
-    if (!exits.length && !terminal) exits.push({ id: "out", label: "", tone: "yes" });
+    if (CASES.has(s.kind)) s.children.forEach((c, i) => exits.push({ id: `c${c.line}`, label: c.word, tone: i === s.children.length - 1 && /^(其他|无)$/.test(c.word) ? "no" : "case" }));
+    if (s.kind === "flow") exits.push({ id: "each", label: "每轮", tone: "case" }, { id: "out", label: "结束后", tone: "yes" });
+    if (over) exits.push({ id: "in", label: "", tone: "yes" }, { id: `c${over.line}`, label: "超出", tone: "no" });
+    const terminal = s.kind === "stop" || s.kind === "exit" || s.kind === "use" && s.parent?.kind === "flow" || s.kind === "clause" && CLAUSES[s.word] === "no";
+    if (!exits.length && !terminal) exits.push({ id: s.kind === "clause" ? "in" : "out", label: "", tone: "yes" });
     const id = s.id;
     const [w, h0] = sizeOf(lk, s.kind);
     const h = Math.max(h0, exits.length > 2 ? 24 + exits.length * 22 : h0);
-    const data: StmtData = { line: s.line, kind: s.kind, look: lk, exits, text: s.text, foldable: BLOCKS.has(s.kind) || CASES.has(s.kind), folded: isFold,
+    const data: StmtData = { line: s.line, kind: s.kind, look: lk, exits, text: s.text, foldable: BLOCKS.has(s.kind) && (s.kind !== "clause" || s.children.length > 0) || CASES.has(s.kind) || s.kind === "flow", folded: isFold,
       run: runOf(s), dim: dimOf(s), hot: hotOf(s), issue };
     add(sc, { id, type: s.kind === "exit" ? "pill" : "stmt", position: { x: 0, y: 0 }, data }, w, h);
     connect(sc, entries, id);
     if (s.kind === "exit") return { outs: [], breaks: [{ source: id, handle: "out", label: "跳出", tone: "break", place: { kind: "after", line: s.line }, branch: null }] };
-    if (s.kind === "stop") return { outs: [], breaks: [] };
-    if (!yn && !CASES.has(s.kind)) return { outs: [plainOut(id, s)], breaks: [] };
+    if (terminal) return { outs: [], breaks: [] };
+    if (s.kind === "flow") {
+      if (!isFold) clauses(sc, s.children, (c) => ({ source: id, handle: "each", label: "", tone: "case", place: { kind: "first", parent: c.line, branch: "children" }, branch: { line: s.line, which: "case", caseLine: c.line } }));
+      return { outs: [{ ...plainOut(id, s), label: "" }], breaks: [] };
+    }
+    if (!yn && s.kind !== "clause" && !CASES.has(s.kind)) return { outs: [plainOut(id, s)], breaks: [] };
 
     // A branch: each way out, its lines (or, folded, one ⊞ card for them).
     const outs: Out[] = []; const breaks: Out[] = [];
@@ -221,6 +241,9 @@ export function build({ doc, ctx, folded, run, walked, issues, hot }: BuildIn): 
     if (yn) {
       ways.push({ handle: "yes", label: yn[0], tone: "yes", list: s.children, place: { kind: "first", parent: s.line, branch: "children" }, branch: { line: s.line, which: "yes" }, empty: `＋ ${yn[0]}时做什么` });
       ways.push({ handle: "no", label: yn[1], tone: "no", list: s.else?.children ?? [], place: { kind: "first", parent: s.line, branch: "else" }, branch: s.else ? { line: s.line, which: "no" } : null, empty: null });
+    } else if (s.kind === "clause") {
+      ways.push({ handle: "in", label: "", tone: "plain", list: s.children.filter((k) => k !== over), place: { kind: "first", parent: s.line, branch: "children" }, branch: null, empty: null });
+      if (over) ways.push({ handle: `c${over.line}`, label: "超出", tone: "no", list: over.children, place: { kind: "first", parent: over.line, branch: "children" }, branch: { line: s.line, which: "case", caseLine: over.line }, empty: null });
     } else s.children.forEach((c, i) => ways.push({ handle: `c${c.line}`, label: exits[i].label, tone: exits[i].tone === "no" ? "no" : "case", list: c.children,
       place: { kind: "first", parent: c.line, branch: "children" }, branch: { line: s.line, which: "case", caseLine: c.line }, empty: null }));
     // dagre stacks what it meets later higher up: the last way first, so 是 / 看到 ends on top.
@@ -246,7 +269,8 @@ export function build({ doc, ctx, folded, run, walked, issues, hot }: BuildIn): 
       const r = seq(sc, way.list, [entry]);
       outs.push(...r.outs); breaks.push(...r.breaks);
     }
-    return { outs, breaks };
+    // A flow line's lines end there: the next round starts from the flow again.
+    return s.kind === "clause" ? { outs: [], breaks: [] } : { outs, breaks };
   };
 
   const loop = (sc: Scope, s: Stmt, lk: Look, entries: Out[], issue: StmtData["issue"]): { outs: Out[]; breaks: Out[] } => {
@@ -256,7 +280,8 @@ export function build({ doc, ctx, folded, run, walked, issues, hot }: BuildIn): 
       const data: GroupData = { line: s.line, kind: s.kind, look: lk, folded: true, run: runOf(s), hot: hotOf(s), dim: dimOf(s), count: n, issue };
       add(sc, { id, type: "loop", position: { x: 0, y: 0 }, data }, 200, 64);
       connect(sc, entries, id);
-      return { outs: [plainOut(id, s)], breaks: [] };
+      const spent = s.else ? way(sc, s, [{ ...plainOut(id, s), label: "用完" }]) : null;
+      return { outs: spent ? [plainOut(id, s), ...spent.outs] : [plainOut(id, s)], breaks: spent?.breaks ?? [] };
     }
     const data: GroupData = { line: s.line, kind: s.kind, look: lk, folded: false, run: runOf(s), hot: hotOf(s), dim: dimOf(s), count: n, issue };
     const group: Node = { id, type: "loop", position: { x: 0, y: 0 }, data, zIndex: -1 };
@@ -282,15 +307,23 @@ export function build({ doc, ctx, folded, run, walked, issues, hot }: BuildIn): 
     const outs: Out[] = r.outs.map((o) => ({ ...o, place: after, branch: null }));
     const breaks = s.kind === "repeat" ? [] : r.breaks;
     if (s.kind === "repeat") outs.push(...r.breaks.map((b) => ({ ...b, place: after })));
-    return { outs: outs.length ? outs : [plainOut(id, s)], breaks };
+    if (!s.else) return { outs: outs.length ? outs : [plainOut(id, s)], breaks };
+    // 用完: when its lines have run the last time with no 跳出, the lines of its own come first.
+    const last = outs.filter((o) => o.tone !== "break");
+    const spent = way(sc, s, (last.length ? last : [plainOut(id, s)]).map((o) => ({ ...o, label: "用完" })));
+    return { outs: [...outs.filter((o) => o.tone === "break"), ...spent.outs], breaks: [...breaks, ...spent.breaks] };
   };
+  const way = (sc: Scope, s: Stmt, entries: Out[]) => seq(sc, s.else!.children, entries.map((o) => ({ ...o, tone: "no" as const, place: { kind: "first" as const, parent: s.line, branch: "else" as const }, branch: { line: s.line, which: "no" as const } })));
   /** The id of the first card drawn for [s] in [sc]. */
   const innerFirst = (_sc: Scope, s: Stmt): string => LOOPS.has(s.kind) && !folded.has(s.line) && s.children[0] ? innerFirst(_sc, s.children[0]) : s.id;
 
   const top: Scope = { id: null, g: graph(), nodes: [] };
   const startNode: Node = { id: "start", type: "start", position: { x: 0, y: 0 }, data: { empty: doc.roots.length === 0 } };
   add(top, startNode, 84, 36);
-  seq(top, doc.roots, [{ source: "start", handle: "out", label: "", tone: "plain", place: { kind: "top" }, branch: null }]);
+  // A phase snippet is 阶段 lines only, read by the flow that uses it: each hangs from the start.
+  if (doc.roots.length && doc.roots.every((r) => r.kind === "clause"))
+    clauses(top, doc.roots, (c) => ({ source: "start", handle: "out", label: "", tone: "case", place: { kind: "first", parent: c.line, branch: "children" }, branch: null }));
+  else seq(top, doc.roots, [{ source: "start", handle: "out", label: "", tone: "plain", place: { kind: "top" }, branch: null }]);
   lay(G, nodes, clusters);
   // Parents before children, outermost first.
   const depth = (n: Node): number => n.parentId ? 1 + depth(nodes.find((x) => x.id === n.parentId)!) : 0;
@@ -300,7 +333,7 @@ export function build({ doc, ctx, folded, run, walked, issues, hot }: BuildIn): 
 
 function graph() {
   const g = new graphlib.Graph({ multigraph: false, compound: true });
-  g.setGraph({ rankdir: "LR", nodesep: 34, ranksep: 54, marginx: 0, marginy: 0 });
+  g.setGraph({ rankdir: "LR", nodesep: 46, ranksep: 54, marginx: 0, marginy: 0 });
   g.setDefaultEdgeLabel(() => ({}));
   return g;
 }
@@ -322,12 +355,4 @@ function lay(g: graphlib.Graph, nodes: Node[], clusters: Set<string>) {
     const par = n.parentId ? abs.get(n.parentId) : undefined;
     n.position = par ? { x: a.x - par.x, y: a.y - par.y } : { x: a.x, y: a.y };
   }
-}
-
-/** A case's exit label: a 按设置 value with what the player sees, a 分情况 case by its name. */
-function caseLabel(s: Stmt, c: Stmt, ctx: LookCtx): string {
-  const v = c.word.replace(/^["“]|["”]$/g, "");
-  if (s.kind === "setting") return v;
-  void ctx;
-  return v;
 }

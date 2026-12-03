@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { ask } from "../../components/Confirm";
 import { Stepper } from "../../components/ui";
 import { Link } from "../../router";
 import { dev, type Sample, type Template } from "./api";
-import { colorAt, colorLine, pixelsOf, validSetName, type ColorPick } from "./colors";
+import { colorAt, colorElement, pixelsOf, validSetName, type ColorPick } from "./colors";
 import { devPaths, failure, useDev } from "./context";
+import { areasAround, AreaPick, uiLibOf } from "./library";
 import { isObj, nodeDigest, resources, target } from "./model";
 import { ConditionOut, type InsertTarget } from "./sentence";
 import w from "./Wb.module.css";
@@ -14,16 +15,11 @@ type Tool = "region" | "template" | "color";
 const TOOLS: [Tool, string][] = [["region", "框区域"], ["template", "裁模板"], ["color", "取色"]];
 const overlaps = (a: number[], b: number[]) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 const pct = (r: number[], sm: { width: number; height: number }) => ({ left: `${r[0] / sm.width * 100}%`, top: `${r[1] / sm.height * 100}%`, width: `${r[2] / sm.width * 100}%`, height: `${r[3] / sm.height * 100}%` });
-/** A template's search region: its box with some room around it, inside the sample (as 素材 writes it). */
-const padded = (rect: number[], sm: { width: number; height: number }) => {
-  const x = Math.max(0, rect[0] - 24), y = Math.max(0, rect[1] - 24);
-  return [x, y, Math.min(sm.width - x, rect[2] + 48), Math.min(sm.height - y, rect[3] + 48)];
-};
-
 /**
  * 框区域 / 裁模板 / 取色 / 存样本 on a picture of the phone (where a trial stopped, or the live screen). The picture is
  * kept as a sample first (made height 1080, bars cut, as every sample), so the numbers are the ones 素材 gives; the
- * condition made becomes a whole line (等 / 点 / 如果看到) that replaces the line's condition or goes after it, or is copied.
+ * text condition made becomes a whole line (等 / 点 / 如果) that replaces the line's condition or goes after it, or is copied.
+ * Templates and colours are no part of a script (language v3): a template is kept, points are copied as an element's.
  */
 export function FrameTools({ picture, makeSample, target: into, assets, fresh = false, pictureKey = "" }: {
   /** What is shown until a tool is picked. */
@@ -61,6 +57,7 @@ export function FrameTools({ picture, makeSample, target: into, assets, fresh = 
   const [made, setMade] = useState<Template | null>(null);
   // The words a region waits for: what was read in the box, or typed when nothing was.
   const [word, setWord] = useState("");
+  const [area, setArea] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const start = useRef<[number, number] | null>(null);
   useEffect(() => { setRect(null); setPicks([]); setMade(null); setConfirmed([]); setGroupName(null); }, [tool]);
@@ -91,14 +88,14 @@ export function FrameTools({ picture, makeSample, target: into, assets, fresh = 
   const copy = (text: string) => { void navigator.clipboard?.writeText(text); setSaid(["已复制", true]); };
 
   const scale = () => sample ? (box.current?.clientWidth ?? sample.width) / sample.width : 1;
-  const at = (e: PointerEvent<HTMLDivElement>): [number, number] => {
+  const pointAt = (e: PointerEvent<HTMLDivElement>): [number, number] => {
     const r = box.current!.getBoundingClientRect();
     return [Math.round((e.clientX - r.left) / scale()), Math.round((e.clientY - r.top) / scale())];
   };
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (!sample || !tool) return;
     if (tool === "color") {
-      const [x, y] = at(e);
+      const [x, y] = pointAt(e);
       const near = picks.findIndex((p) => Math.abs(p.x - x) <= 4 && Math.abs(p.y - y) <= 4);
       if (near >= 0) { setPicks(picks.filter((_, k) => k !== near)); return; }
       if (picks.length >= 32) return;
@@ -109,11 +106,11 @@ export function FrameTools({ picture, makeSample, target: into, assets, fresh = 
       }).catch((error) => setSaid([failure(error), false]));
       return;
     }
-    e.currentTarget.setPointerCapture(e.pointerId); start.current = at(e); setRect(null); setMade(null);
+    e.currentTarget.setPointerCapture(e.pointerId); start.current = pointAt(e); setRect(null); setMade(null);
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
     if (!start.current) return;
-    const [x, y] = at(e); const [sx, sy] = start.current;
+    const [x, y] = pointAt(e); const [sx, sy] = start.current;
     setRect([Math.min(x, sx), Math.min(y, sy), Math.abs(x - sx), Math.abs(y - sy)]);
   };
   const up = () => { start.current = null; setRect((r) => r && (r[2] < 4 || r[3] < 4) ? null : r); };
@@ -153,15 +150,18 @@ export function FrameTools({ picture, makeSample, target: into, assets, fresh = 
     });
     if (kept) return;
     setGroupName(null);
-    setSaid(problem ? [problem, false] : [`已存为 ${named} · 写 色 ${named}@${x0},${y0} 容差 ${tolerance}`, true]);
+    setSaid(problem ? [problem, false] : [`已存为 ${named}`, true]);
   };
 
-  const typed = word.trim().replace(/["“”]/g, "");
-  const result: { head: string; text: string | null; kind: "text" | "image" | "color" } | null = !sample || !tool ? null
-    : tool === "color" ? (picks.length ? { head: `取色 · ${picks.length} 点 · 容差 ${tolerance}`, text: colorLine(picks, tolerance), kind: "color" } : null)
+  const typed = word.trim().replace(/"/g, "");
+  const lib = useMemo(() => uiLibOf(draft?.body, game), [draft, game]);
+  const areas = sample && rect && tool === "region" ? areasAround(lib, rect, [sample.width, sample.height]) : [];
+  const at = areas.includes(area) ? area : areas[0] ?? "";
+  const head = !sample || !tool ? null
+    : tool === "color" ? (picks.length ? `取色 · ${picks.length} 点 · 容差 ${tolerance}` : null)
     : !rect ? null
-    : tool === "region" ? { head: inside.length ? `框区域 · 读到「${inside.join("」「")}」` : sample.recognized ? "框区域 · 框里没读到字" : "框区域 · 还没识别", text: typed ? `"${typed}"@${rect.join(",")}` : null, kind: "text" }
-    : made ? { head: `模板 ${made.id} · ${made.width}×${made.height}`, text: `图 ${made.id.split("@")[0]}@${padded(rect, sample).join(",")}`, kind: "image" } : null;
+    : tool === "region" ? (inside.length ? `框区域 · 读到「${inside.join("」「")}」` : sample.recognized ? "框区域 · 框里没读到字" : "框区域 · 还没识别")
+    : made ? `模板 ${made.id} · ${made.width}×${made.height} · 已入草稿` : null;
 
   return (
     <div className={s.tools}>
@@ -182,7 +182,7 @@ export function FrameTools({ picture, makeSample, target: into, assets, fresh = 
       {busy && fresh && busy !== "read" && busy !== "cut" && <div className={s.line}>
         <span className={w.muted}>{sentAt === null ? "正在请手机采一张…" : `已发到手机 · ${Math.max(0, Math.round((now - sentAt) / 1000))} 秒`}</span>
         <button type="button" className={`${w.btn} ${w.sm}`} onClick={cancel}>取消</button></div>}
-      {sample && tool && !result && <span className={w.muted}>{busy === "read" ? "识别文字…" : tool === "color" ? "点 3–6 个颜色稳定的点" : "在图上拖一个框"}</span>}
+      {sample && tool && !head && <span className={w.muted}>{busy === "read" ? "识别文字…" : tool === "color" ? "点 3–6 个颜色稳定的点" : "在图上拖一个框"}</span>}
       {sample && tool === "template" && rect && !made && (
         <div className={s.result}>
           <span className={w.muted}>[{rect.join(", ")}]</span>
@@ -194,12 +194,16 @@ export function FrameTools({ picture, makeSample, target: into, assets, fresh = 
         </div>
       )}
       {sample && tool === "color" && <div className={s.line}><span className={w.muted}>容差</span><Stepper small label="容差" value={tolerance} min={0} max={255} onChange={(v) => setTolerance(v ?? 24)} /></div>}
-      {result && (
+      {head && (
         <div className={s.result}>
-          <span className={w.muted}>{result.head}</span>
-          {result.kind === "text" && <input aria-label="要等的字" className={w.input} value={word} onChange={(e) => setWord(e.target.value)} placeholder="框里要等的字" />}
-          <ConditionOut className={s.toolCol} cond={result.text} kind={result.kind} target={into} copy={copy} missing="框里没读到字：填上要等的字才能插入" />
-          {tool === "color" && <div className={s.toolRow}>
+          <span className={w.muted}>{head}</span>
+          {tool === "region" && <>
+            <input aria-label="要等的字" className={w.input} value={word} onChange={(e) => setWord(e.target.value)} placeholder="框里要等的字" />
+            <AreaPick areas={areas} value={at} onChange={setArea} />
+            <ConditionOut className={s.toolCol} cond={typed && at ? `"${typed}"@${at}` : null} target={into} copy={copy} missing={typed ? "换个框，或先在界面库加区域" : "填上要等的字"} />
+          </>}
+          {tool === "color" && sample && <div className={s.toolRow}>
+            <button type="button" className={`${w.btn} ${w.sm}`} onClick={() => copy(colorElement(picks, tolerance, [sample.width, sample.height]))}>复制成元素</button>
             <button type="button" className={`${w.btn} ${w.sm}`} onClick={() => setGroupName(groupName === null ? "" : null)}>存为组</button>
           </div>}
           {groupName !== null && <div className={s.toolRow}>

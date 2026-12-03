@@ -69,7 +69,7 @@ export function ConfigPanel({ taskId, selected, onSelect, onClose, embedded }: {
             <span className={k.glyph} aria-hidden="true">{t?.glyph ?? "?"}</span>
             <span className={k.rowMain}>
               <span className={k.rowName}>{str(f.label) ?? id}<code>{id}</code></span>
-              {unused ? <span className={k.rowSub} data-warn>没人读 · {onSelect ? "拖到节点上使用" : "在脚本里用 {" + id + "} 或 按设置 " + id}</span> : <span className={k.rowSub} title={sub}>{sub}</span>}
+              {unused ? <span className={k.rowSub} data-warn>没人读 · {onSelect ? "拖到节点上使用" : "在脚本里用 {" + id + "} 或 设置." + id}</span> : <span className={k.rowSub} title={sub}>{sub}</span>}
             </span>
             <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
               <TestValue f={f} value={values[id]} own={id in own} set={(v) => set(id, v)} />

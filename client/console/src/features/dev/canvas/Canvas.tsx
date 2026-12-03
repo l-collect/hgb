@@ -13,20 +13,21 @@ import { redo as cmRedo, undo as cmUndo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import type { Obj } from "../api";
 import { dev, type Sample } from "../api";
-import { toPicture, useReference } from "../coords";
+import { pctStyle, placeBox, type Placed } from "../layout";
+import { plainElement } from "../library";
 import { str } from "../model";
 import { newestSample } from "../ScreenPick";
 import type { ScriptNames, ScriptProblem } from "../ScriptEditor";
-import { readsOf, valuesOf } from "../settingUse";
+import { branchLines, readsOf } from "../settingUse";
 import { ConfigPanel } from "../config/ConfigPanel";
 import { NewConfigDialog } from "../config/NewConfigDialog";
 import { useTestValues } from "../config/testValues";
 import { valueText } from "../config/fields";
 import { ITEMS, MENUS, STARTERS, suggest, type Item, type MakeCtx } from "./catalog";
 import { Drawer } from "./Drawer";
-import { build, type EdgeData, type LookCtx, type Run, type StmtData } from "./graph";
+import { build, cardLine, type EdgeData, type LookCtx, type Run, type StmtData } from "./graph";
 import { Board, edgeTypes, nodeTypes, runText, type BoardApi, type StopData } from "./nodes";
-import { allStmts, duplicate, insert, LOOPS, move, read, remove, removeProblem, setCode, splice, stmtAt, type Doc, type Kind, type Place } from "./script";
+import { allStmts, duplicate, fits, holderOf, insert, LOOPS, move, read, remove, removeProblem, setCode, splice, stmtAt, type Doc, type Kind, type Place } from "./script";
 import c from "./Canvas.module.css";
 
 export interface CanvasRun {
@@ -58,7 +59,7 @@ export interface CanvasProps {
   onSave: () => void; onRetry: (() => void) | null;
   /** Where the drawer shows (the right column), and whether it is open. */
   drawerHost: HTMLElement | null; onDrawer: (open: boolean) => void;
-  regions: Record<string, number[]>; snippetLines: (name: string) => number | undefined;
+  snippetLines: (name: string) => number | undefined;
   /** Kept folds are this script's (localStorage). */
   storeKey: string;
   saved: string;
@@ -76,7 +77,6 @@ const writeFolds = (k: string, v: string[]) => { try { const all = JSON.parse(lo
 function Inner(p: CanvasProps) {
   const rf = useReactFlow();
   const { zoom } = useViewport();
-  const reference = useReference();
   const wrap = useRef<HTMLDivElement>(null);
   const doc = useMemo(() => read(p.text), [p.text]);
   // What cannot be drawn (indentation): the last board that could, read-only, until the script is fixed.
@@ -104,19 +104,19 @@ function Inner(p: CanvasProps) {
   const reads = useMemo(() => readsOf(shown.text), [shown]);
   const ctx = useMemo((): LookCtx => {
     const byLine = new Map<number, string[]>();
-    for (const r of reads.reads) if (r.kind === "number") byLine.set(r.line, [...(byLine.get(r.line) ?? []), r.field]);
+    for (const r of reads.reads) if (r.kind !== "branch" || r.form !== "cases") byLine.set(r.line, Array.from(new Set([...(byLine.get(r.line) ?? []), r.field])));
     return {
       label: (id) => { const f = p.fields.find((x) => String(x.id) === id); return f ? str(f.label) ?? id : undefined; },
       test: (id) => { const f = p.fields.find((x) => String(x.id) === id); return f ? valueText(f, values[id] as never) : undefined; },
-      reads: byLine, regions: p.regions, snippetLines: p.snippetLines,
+      reads: byLine, lib: p.names.lib, snippetLines: p.snippetLines,
     };
-  }, [reads, p.fields, values, p.regions, p.snippetLines]);
+  }, [reads, p.fields, values, p.names.lib, p.snippetLines]);
   const hot = useMemo(() => hotField ? new Set(reads.reads.filter((r) => r.field === hotField).map((r) => r.line)) : null, [reads, hotField]);
   const issues = useMemo(() => {
     const m = new Map<number, { reason: string; warning: boolean }>();
     for (const x of p.problems) {
       const s = stmtAt(shown, x.line); if (!s) continue;
-      const line = s.kind === "else" ? s.parent!.line : s.line;
+      const line = cardLine(s);
       const was = m.get(line);
       if (!was || (was.warning && x.severity !== "warning")) m.set(line, { reason: x.reason, warning: x.severity === "warning" });
     }
@@ -132,7 +132,7 @@ function Inner(p: CanvasProps) {
   const built = useMemo(() => build({ doc: shown, ctx, folded: folds, run: run?.lines ?? new Map(), walked: run?.walked ?? new Set(), issues, hot }), [shown, ctx, folds, run, issues, hot]);
 
   // The stop card beside the card the trial stopped on.
-  const failNode = run?.failure && !run.busy ? built.nodes.find((n) => (n.data as StmtData).line === stmtAt(shown, run.failure!.line)?.line) : undefined;
+  const failNode = run?.failure && !run.busy ? (() => { const at = stmtAt(shown, run.failure!.line); return at ? built.nodes.find((n) => (n.data as StmtData).line === cardLine(at)) : undefined; })() : undefined;
   // The stop card's buttons call the newest handlers given; the card is redrawn only when what it shows changes
   // (whether 再试一次 shows among it), not on every render of the page around the board.
   const onScriptNow = useRef(p.onScript); onScriptNow.current = p.onScript;
@@ -194,7 +194,7 @@ function Inner(p: CanvasProps) {
     wrap.current?.focus({ preventScroll: true });
     setSaid("已删除 · ⌘Z 撤销");
   };
-  const copy = (line: number) => { const r = duplicate(p.text, line); if (r.line) { write(r.text, r.line); setSaid("已复制"); } };
+  const copy = (line: number) => { const r = duplicate(p.text, line); if (r.line) { write(r.text, r.line); setSaid("已复制"); } else setSaid("这一句不能复制"); };
   const removeBranch = (b: NonNullable<EdgeData["branch"]>) => {
     const s = stmtOf(b.line); if (!s) return;
     if (b.which === "no" && s.else) { write(remove(p.text, s.else.line)); return; }
@@ -206,11 +206,16 @@ function Inner(p: CanvasProps) {
 
   const inLoop = (place: Place): boolean => {
     let s = place.kind === "after" ? stmtOf(place.line)?.parent ?? null : place.kind === "first" ? stmtOf(place.parent) : null;
-    while (s) { if (s.kind === "repeat") return true; s = s.parent; }
+    // 用完 is written after its 反复: not inside it.
+    if (s && s.kind === "repeat" && place.kind === "first" && place.branch === "else") s = s.parent;
+    while (s) { if (s.kind === "repeat") return true; s = s.kind === "else" && s.word === "用完" ? s.parent!.parent : s.parent; }
     return false;
   };
-  const makeCtx = (place: Place): MakeCtx => ({ full: `0,0,${reference[0]},${reference[1]}`, page: p.names.pages[0] ?? null, template: p.names.templates[0] ?? null,
-    snippet: p.names.snippets[0] ?? null, inLoop: inLoop(place) });
+  const makeCtx = (place: Place): MakeCtx => {
+    const els = [...p.names.lib.elements.values()]; const of = (kind: string) => els.find((e) => e.kind === kind)?.name ?? null;
+    return { area: [...p.names.lib.areas.keys()][0] ?? "区域名", element: plainElement(p.names.lib), grid: of("网格"), quiz: of("答题区"),
+      page: p.names.pages[0] ?? null, snippet: p.names.snippets[0] ?? null, inLoop: inLoop(place), inFlow: shown.roots.some((r) => r.kind === "flow" || r.kind === "clause"), empty: !shown.roots.length, snippetScript: !p.taskId, allows: (code) => { const h = holderOf(shown, place); return h === undefined || fits(shown, h, code); } };
+  };
   const put = (place: Place, lines: string[]) => {
     const r = insert(p.text, place, lines);
     if (!r.line) { setSaid("这里放不了"); return; }
@@ -228,8 +233,7 @@ function Inner(p: CanvasProps) {
   const bySetting = (id: string, place: Place) => {
     const f = p.fields.find((x) => String(x.id) === id);
     if (!f) { setPending({ id, place }); setMenu(null); setSaid("等配置项存好…"); return; }
-    const vals = f ? valuesOf(f).map((v) => /[\s@#"]/.test(v.word) ? `"${v.word}"` : v.word) : [];
-    put(place, [`按设置 ${id}`, ...(vals.length ? vals : ["开", "关"]).map((v) => `  ${v}`), ...(f?.widget === "SWITCH" ? [] : ["  其他"])]);
+    put(place, branchLines(f, id).filter((l) => !l.trim().startsWith("#")));
   };
   /** Where 添加 puts a line when nothing says: after the chosen card, else at the end. */
   const defaultPlace = (): Place => {
@@ -254,9 +258,9 @@ function Inner(p: CanvasProps) {
     fold,
     tool: (what, line) => { if (what === "copy") copy(line); else if (what === "delete") del(line); else { setSelected(line); setDrawer(true); } },
     removeBranch,
-    thumb: (t) => <Thumb t={t} sample={sample} reference={reference} game={p.game} />,
+    thumb: (t) => <Thumb t={t} sample={sample} game={p.game} />,
     middles, hoverEdge, setHoverEdge,
-  }), [readOnly, selected, sample, reference, hoverEdge, p.text, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [readOnly, selected, sample, hoverEdge, p.text, shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the drawer goes into the right column
   const sel = stmtOf(selected);
@@ -271,7 +275,7 @@ function Inner(p: CanvasProps) {
     const s = stmtAt(shown, p.goTo.line);
     p.onJumped();
     if (!s) return;
-    const line = s.kind === "else" ? s.parent!.line : s.line;
+    const line = cardLine(s);
     setSelected(line);
     centerOn(line);
   }, [p.goTo]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -284,8 +288,8 @@ function Inner(p: CanvasProps) {
 
   // A trial that stopped: its card (and the stop card under it) in view. A setting chosen in 配置项: the first card reading it.
   const failKey = p.run && !p.run.busy && p.run.failure ? `${p.run.failure.line}/${p.run.secs}` : null;
-  useEffect(() => { if (failKey && failStmt && !hideRun) centerOn(failStmt.kind === "else" ? failStmt.parent!.line : failStmt.line); }, [failKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const first = hot ? [...hot].sort((a, b) => a - b)[0] : undefined; const s = first ? stmtAt(shown, first) : null; if (s) centerOn(s.line); }, [hotField]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (failKey && failStmt && !hideRun) centerOn(cardLine(failStmt)); }, [failKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const first = hot ? [...hot].sort((a, b) => a - b)[0] : undefined; const s = first ? stmtAt(shown, first) : null; if (s) centerOn(cardLine(s)); }, [hotField]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- dragging a card onto a line moves it there; an item from 添加 dropped on a line goes in there
   const nearest = (x: number, y: number, skip: string | null): EdgeData | null => {
@@ -308,7 +312,7 @@ function Inner(p: CanvasProps) {
       if (hit && s && s.kind !== "case") {
         const r = move(p.text, line, hit.place);
         if (r.line) { write(r.text, r.line); setSaid("已移到线上"); return; }
-        setSaid("放不进它自己里面");
+        setSaid("这里放不了");
       }
     }
     setNodes(allNodes);
@@ -335,7 +339,7 @@ function Inner(p: CanvasProps) {
     const h = start.handleId ?? "out";
     const place: Place = start.nodeId === "start" ? { kind: "top" } : !line ? { kind: "top" }
       : h === "yes" ? { kind: "first", parent: line, branch: "children" } : h === "no" ? { kind: "first", parent: line, branch: "else" }
-      : h.startsWith("c") ? { kind: "first", parent: Number(h.slice(1)), branch: "children" } : { kind: "after", line };
+      : h === "in" ? { kind: "first", parent: line, branch: "children" } : h.startsWith("c") ? { kind: "first", parent: Number(h.slice(1)), branch: "children" } : { kind: "after", line };
     openMenu(place, { clientX: pt.clientX, clientY: pt.clientY }, true, stmtOf(line ?? null)?.kind ?? null);
   };
 
@@ -471,7 +475,7 @@ function Inner(p: CanvasProps) {
         {said && <div className={c.say} role="status">{said}</div>}
       </div>
       {drawerOpen && sel && p.drawerHost && createPortal(
-        <Drawer key={sel.line} doc={shown} stmt={sel} ctx={ctx} fields={p.fields} taskId={p.taskId} stepId={p.stepId} names={p.names} game={p.game} reference={reference}
+        <Drawer key={sel.line} doc={shown} stmt={sel} ctx={ctx} fields={p.fields} taskId={p.taskId} stepId={p.stepId} names={p.names} game={p.game}
           readOnly={readOnly} issue={issues.get(sel.line) ?? null} saved={p.saved}
           setCode={(line, code) => write(setCode(p.text, line, code))}
           edit={(op) => { if (op.kind === "remove") del(op.line); else put(op.place, op.lines); }}
@@ -483,13 +487,13 @@ function Inner(p: CanvasProps) {
 }
 
 /** A card's small picture: the newest phone picture with the region framed, and the template it looks for. */
-function Thumb({ t, sample, reference, game }: { t: { template?: string; region?: number[] }; sample: Sample | null; reference: [number, number]; game: string }) {
-  const r = t.region && sample ? toPicture(t.region, [sample.width, sample.height], reference) : null;
+function Thumb({ t, sample, game }: { t: { template?: string; place?: Placed }; sample: Sample | null; game: string }) {
+  const r = t.place && sample ? placeBox(t.place, [sample.width, sample.height]).map((v, i) => v / (i % 2 ? sample.height : sample.width)) : null;
   const w = sample ? Math.round(40 * sample.width / sample.height) : 0;
   return <>
-    {t.region && sample ? <span className={c.shot} style={{ width: w }}>
+    {t.place && sample ? <span className={c.shot} style={{ width: w }}>
       <img src={dev.sampleImage(sample.id)} alt="" loading="lazy" />
-      {r && <i style={{ left: `${r[0] / sample.width * 100}%`, top: `${r[1] / sample.height * 100}%`, width: `${Math.max(4, r[2] / sample.width * 100)}%`, height: `${Math.max(8, r[3] / sample.height * 100)}%` }} />}
+      {r && <i style={pctStyle([r[0], r[1], Math.max(.04, r[2]), Math.max(.08, r[3])])} />}
     </span> : !t.template && <span className={c.shot} data-empty>没有画面</span>}
     {t.template && <span className={c.tpl}><img src={dev.templateImage(game, t.template)} alt={t.template} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} /></span>}
   </>;
@@ -503,7 +507,7 @@ function AddMenu({ menu, fields, taskId, stepId, makeCtx, onClose, onChoose, onF
   const [creating, setCreating] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); }, [menu.compact, menu.field]);
-  const usable = ITEMS.filter((i) => !i.when || i.when(makeCtx)).filter((i) => i.id !== "setting" || !!taskId);
+  const usable = ITEMS.filter((i) => !i.when || i.when(makeCtx)).filter((i) => { const l = i.make(makeCtx); return makeCtx.allows(l === "field" ? "分情况" : l[0]); }).filter((i) => i.id !== "setting" || !!taskId);
   const list = menu.compact && !q ? suggest(menu.from).map((id) => usable.find((i) => i.id === id)).filter((x): x is Item => !!x)
     : usable.filter((i) => !q.trim() || `${i.label}${i.hint}${i.kind}`.includes(q.trim()));
   useEffect(() => setFocus(0), [q]);

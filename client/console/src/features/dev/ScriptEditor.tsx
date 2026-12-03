@@ -10,8 +10,9 @@ import { Stepper, Switch, join } from "../../components/ui";
 import { href as hrefOf, match, navigate, usePath } from "../../router";
 import type { Json, Obj } from "./api";
 import { DevContext } from "./context";
+import { elementNote, type LibElement, type UiLib } from "./library";
 import { objs, str, tasks } from "./model";
-import { inQuote, readsOf, slotOf, slotWhileTyping, stripComment, type SettingView, type Slot } from "./settingUse";
+import { branchLines, inQuote, readsOf, roleOf, slotOf, slotWhileTyping, stripComment, type SettingView, type Slot } from "./settingUse";
 import { ConfigForm } from "./config/ConfigForm";
 import { NewConfigDialog, type ConfigPreset } from "./config/NewConfigDialog";
 import { fallbackValue, idProblem, isNumeric, labelForRole, numberPreset, rangeText, typeName, typeOf, valueText } from "./config/fields";
@@ -20,93 +21,61 @@ import { useTestValues } from "./config/testValues";
 import { fieldUses, usesCount, usesText, withEdits } from "./config/uses";
 import k from "./config/config.module.css";
 import w2 from "./Wb.module.css";
-import { atText } from "./coords";
-import { ScreenPick } from "./ScreenPick";
-import { TemplatePicker, type PickerHost } from "./TemplatePicker";
 import { FailPanel, PagePanel, TextPanel, type FailHost, type SpotHost } from "./SpotPanels";
 import ps from "./Picker.module.css";
 
-/**
- * What the cursor is on that a picture answers: a `图 name@region` (选图), any other `@x,y[,w,h]` (在画面上选), or a
- * bare `@` where 在画面上框一个 was asked for. Offsets are the document's.
- */
+/** What the cursor is on that a picture answers: a text condition, a page, or (from the gutter) the failed line. Offsets are the document's. */
 type Spot =
-  | { kind: "image"; key: string; line: number; anchor: number; nameFrom: number; nameTo: number; name: string; regionFrom: number | null; regionTo: number | null; region: number[] | null; threshold: string | null }
-  | { kind: "at"; key: string; line: number; anchor: number; from: number; to: number; values: number[]; point: boolean; comma: string; lead: string }
-  | { kind: "insert"; key: string; line: number; anchor: number; point: boolean }
-  | { kind: "text"; key: string; line: number; anchor: number; text: string; textFrom: number; textTo: number; region: string; regionFrom: number; regionTo: number; whole: boolean; absent: boolean }
+  | { kind: "text"; key: string; line: number; anchor: number; text: string; textFrom: number; textTo: number; region: string; whole: boolean; absent: boolean }
   | { kind: "page"; key: string; line: number; anchor: number; page: string }
   | { kind: "fail"; key: string; line: number; anchor: number };
-const NUMS = /@((?:[左中右]:)?)(-?\d+)([,，])\s*(-?\d+)(?:[,，]\s*(\d+)[,，]\s*(\d+))?/g;
-/** The spot at [pos] of [state], when there is one (the 图 part only with [images]; `"字"@区域` and pages only with [rich]). */
-function spotAt(state: EditorState, pos: number, images: boolean, rich = false): Spot | null {
+/** The spot at [pos] of [state], when there is one; [pages]: the names a condition may write. */
+function spotAt(state: EditorState, pos: number, pages: string[]): Spot | null {
   const line = state.doc.lineAt(pos);
   const text = stripComment(line.text);
   const at = pos - line.from;
   if (at > text.length) return null;
-  if (images) for (const m of text.matchAll(/图\s+([^\s@]*)(?:@(\S*))?/g)) {
-    // Only a 图 of its own: not inside quoted text (「等 "藏宝图 已领取"」), and after the line's start, a space or a statement word.
-    if (inQuote(text, m.index!)) continue;
-    const lead = text.slice(0, m.index);
-    if (lead && !/\s$/.test(lead) && !LEADING.has(lead.trim())) continue;
-    const nameFrom = m.index! + /^图\s+/.exec(m[0])![0].length;
-    const nameTo = nameFrom + m[1].length;
-    const regionFrom = m[2] !== undefined ? nameTo + 1 : null, regionTo = regionFrom !== null ? regionFrom + m[2].length : null;
-    if (at < nameFrom || at > (regionTo ?? nameTo)) continue;
-    const nums = m[2]?.split(/[,，]/).map(Number);
-    const after = text.slice(regionTo ?? nameTo);
-    const threshold = /^\s+(0?\.\d+|1(?:\.0+)?)(?=\s|$)/.exec(after)?.[1] ?? null;
-    return { kind: "image", key: `image:${line.number}:${m.index}`, line: line.number, anchor: line.from + nameFrom, nameFrom: line.from + nameFrom, nameTo: line.from + nameTo, name: m[1],
-      regionFrom: regionFrom === null ? null : line.from + regionFrom, regionTo: regionTo === null ? null : line.from + regionTo,
-      region: nums && nums.length === 4 && nums.every((n) => Number.isFinite(n)) ? nums : null, threshold };
+  for (const m of text.matchAll(/(?:"([^"]*)"|“([^”]*)”)@([^\s"“”]+)/g)) {
+    // 文字条件: the quoted text and the area it is looked for in. A setting's text (`"{设置.x}"`) is the account's, not shown.
+    const from = m.index!, to = from + m[0].length, said = m[1] ?? m[2];
+    if (at < from || at > to || /^\{设置\./.test(said)) continue;
+    return { kind: "text", key: `text:${line.number}:${from}`, line: line.number, anchor: line.from + from, text: said, textFrom: line.from + from + 1, textTo: line.from + from + 1 + said.length,
+      region: m[3], whole: /^\s+整段(?=\s|$)/.test(text.slice(to)), absent: /(^|\s)没\s+$/.test(text.slice(0, from)) };
   }
-  if (rich) for (const m of text.matchAll(/(["“])([^"”]*)["”]@((?:[左中右]:)?(?:-?\d+(?:[,，]\s*-?\d+){3}|[^\s"“”]+))/g)) {
-    // 文字条件: the quoted text and its region. On numbers after the @, the cursor keeps 在画面上选 (that @ is a region
-    // like any other); on the text, or on a named region, this.
+  for (const m of text.matchAll(/[^\s"“”@]+/g)) {
+    // 页面引用: `去 结界突破`, `等 庭院`: a page's name standing alone, past the line's statement word.
     const from = m.index!, to = from + m[0].length;
-    const numbers = /^(?:[左中右]:)?-?\d/.test(m[3]);
-    if (at < from || at > (numbers ? to - m[3].length - 1 : to)) continue;
-    const textFrom = from + 1, textTo = textFrom + m[2].length, regionFrom = to - m[3].length;
-    return { kind: "text", key: `text:${line.number}:${from}`, line: line.number, anchor: line.from + from, text: m[2], textFrom: line.from + textFrom, textTo: line.from + textTo,
-      region: m[3], regionFrom: line.from + regionFrom, regionTo: line.from + to, whole: /^\s+整行(?=\s|$)/.test(text.slice(to)),
-      absent: /(没有|没看到|如果没看到)\s*$/.test(text.slice(0, from)) };
-  }
-  if (rich) for (const m of text.matchAll(/(^|\s)(页|去)\s+([^\s"“”@]+)/g)) {
-    // 页面引用: `等 页 courtyard`, `去 结界突破` (a page's id or name; 去 only as the line's statement, nothing in quotes).
-    if (inQuote(text, m.index!) || m[2] === "去" && text.slice(0, m.index! + m[1].length).trim()) continue;
-    const from = m.index! + m[0].length - m[3].length, to = from + m[3].length;
-    if (at < from || at > to) continue;
-    return { kind: "page", key: `page:${line.number}:${from}`, line: line.number, anchor: line.from + from, page: m[3] };
-  }
-  for (const m of text.matchAll(NUMS)) {
-    const from = m.index!, to = from + m[0].length;
-    if (at < from || at > to) continue;
-    const values = [m[2], m[4], m[5], m[6]].filter((x) => x !== undefined).map(Number);
-    // [lead]: an anchor written before the numbers (`@右:`), kept when they are written again.
-    return { kind: "at", key: `at:${line.number}:${from}`, line: line.number, anchor: line.from + from, from: line.from + from, to: line.from + to, values, point: values.length === 2, comma: m[3], lead: m[1] };
+    if (at < from || at > to || !text.slice(0, from).trim() || inQuote(text, from) || text[from - 1] === "@") continue;
+    if (!/^\s*去\s+$/.test(text.slice(0, from)) && !pages.includes(m[0])) continue;
+    return { kind: "page", key: `page:${line.number}:${from}`, line: line.number, anchor: line.from + from, page: m[0] };
   }
   return null;
 }
-/** Whether an `@` written at [before] (the line up to it) is a point: right after 点, or a colour set's place. */
-const pointBefore = (before: string) => /^\s*(点|点空白)\s*$/.test(before) || /色\s+\S+$/.test(before);
 
 /** Words a line starts with (docs/design/task-script.md), with what each does, for completion. */
 export const STATEMENTS: [string, string][] = [
-  ["去", "按页面图最短路线去该页面"], ["等", "等到画面有这些"], ["点", "等它出现，找到，点它"], ["点空白", "点目标旁的空白处"], ["分情况", "等到其中一种，走那一支"],
-  ["如果看到", "只有一个条件时"], ["如果没看到", "画面没有这个条件时"], ["如果有", "刚等到的画面上有没有（不再等）"], ["如果红点", "刚等到的画面上有没有红点"], ["如果颜色", "某块区域有多少这种颜色"], ["否则", "如果…不成立时"], ["按设置", "按这次的设置走"],
-  ["拖", "从目标旁拖到另一处"], ["扫描网格", "一帧批量扫描 M×N 网格或列表"], ["逐个", "对每个值做一遍，{名} 换成值"], ["直到", "反复做，直到看到"], ["反复", "最多 N 次，用“跳出”提前结束"], ["跳出", "结束所在的“反复”"], ["清零", "清零某处的点击次数"], ["上报", "上报事件，让服务端排后续任务"], ["启动游戏", "启动并等游戏到前台"], ["用", "调用片段"], ["结果", "写一句结果"], ["停下", "写明原因停下"], ["长等待", "放宽本步无进展看门狗秒数"], ["等待", "干等几秒"],
+  ["去", "按页面图走过去"], ["等", "等到画面有这些，或干等几秒"], ["点", "等它出现，找到，点它"], ["拖", "从目标拖到另一处"],
+  ["如果", "成立走这支，不成立走否则"], ["否则", "如果不成立时"], ["分情况", "取第一个成立的"], ["扫描", "看网格每一格"],
+  ["反复", "最多 N 次，可写 直到"], ["用完", "次数用完、没跳出时"], ["跳出", "结束所在的反复"], ["逐个", "对每个值做一遍，{名} 换成值"],
+  ["用", "调用片段"], ["结果", "写一句结果"], ["停下", "写明原因停下"], ["清零", "计数归零"], ["上报", "让服务端排后续任务"],
+  ["答题", "看题点答案"], ["启动游戏", "启动并等到前台"], ["重启游戏", "关掉再打开"], ["设标志", "流程里做个记号"], ["流程", "每轮认阶段再处理"],
 ];
-const LEADING = new Set(STATEMENTS.map(([w]) => w));
-const MODIFIERS = new Set(["且", "或", "没有", "没看到", "图", "色", "容差", "页", "偏", "大小", "步进", "格大小", "点偏", "锚", "命中格", "最多", "计", "最上", "最下", "最左", "最右", "整行", "空白", "开", "关", "其他", "没有值"]);
+/** The lines right under a 流程. */
+const FLOW_LINES: [string, string][] = [
+  ["入口", "认不出阶段时先做"], ["阶段", "认到它时做什么"], ["用", "并入阶段片段"], ["完成", "看到就算做完"], ["结束", "正常结束，写原因"], ["停", "失败停下，写原因"],
+  ["输了", "按配置项再打、跳过或停"], ["跳过", "输了选跳过时做"], ["善后", "结束后做"], ["标志", "声明一个记号"], ["收尾", "某个停因说什么"],
+];
+const LEADING = new Set([...STATEMENTS, ...FLOW_LINES].map(([w]) => w).concat("超出"));
+const MODIFIERS = new Set(["且", "或", "没", "整段", "看刚才", "偏", "大小", "空白", "到", "用时", "最多", "最长", "连败", "无进展", "直到", "计", "在", "里的", "命中格",
+  "可停", "记", "胜", "败", "轮末", "类", "弹窗", "战斗", "页面", "开", "关", "没有值", "其他", "秒", "次", "局", "轮", "分钟", "次停"]);
 
-/** Colors each part of a line: its statement word, quoted text, @region, numbers, comments, and a case's name. */
-const scriptLanguage = StreamLanguage.define<{ first: boolean; setting: boolean }>({
-  startState: () => ({ first: true, setting: false }),
+/** Colors each part of a line: its statement word, quoted text, names of the library, @area, settings, numbers, comments, and a case's name. */
+const scriptLanguage = StreamLanguage.define<{ first: boolean }>({
+  startState: () => ({ first: true }),
   token(stream, state) {
-    if (stream.sol()) { state.first = true; state.setting = false; }
+    if (stream.sol()) state.first = true;
     if (stream.eatSpace()) return null;
-    // A setting read: the name after 按设置, and {名} where a number goes.
-    if (stream.match(/^\{[^{}\s]+\}/)) { state.first = false; return "propertyName"; }
+    if (stream.match(/^\{[^{}]+\}/)) { state.first = false; return "propertyName"; }
     if (stream.peek() === "#") { stream.skipToEnd(); return "comment"; }
     const ch = stream.next()!;
     if (ch === "\"" || ch === "“") {
@@ -115,21 +84,19 @@ const scriptLanguage = StreamLanguage.define<{ first: boolean; setting: boolean 
       state.first = false; return "string";
     }
     if (ch === "@") { stream.eatWhile(/[^\s]/); return "atom"; }
+    if (/[=!<>]/.test(ch)) { stream.eatWhile(/[=]/); return "operator"; }
     if (/[-0-9]/.test(ch) && /^-?[0-9]/.test(ch + (stream.peek() ?? ""))) {
-      stream.eatWhile(/[0-9.,，秒次步-]/);
-      // A colour point keeps its #: 1842,262#C83A2E
-      stream.match(/^#[0-9A-Fa-f]{6}(?=\s|$)/);
+      stream.eatWhile(/[0-9.,，秒次局轮胜分钟停-]/);
       state.first = false; return "number";
     }
-    stream.eatWhile(/[^\s@"“#]/);
+    stream.eatWhile(/[^\s@"“#=!<>{]/);
     const word = stream.current();
     const wasFirst = state.first; state.first = false;
-    if (state.setting) { state.setting = false; return "propertyName"; }
-    if (wasFirst && word === "按设置") { state.setting = true; return "keyword"; }
+    if (/^(设置|计|标志|见过)\../.test(word)) return "propertyName";
     if (wasFirst && LEADING.has(word)) return "keyword";
     if (MODIFIERS.has(word)) return "operator";
-    // The first word of a line that is no statement names a case (under 分情况) or a value (under 按设置).
-    return wasFirst ? "labelName" : "variableName";
+    // The first word of a line that is no statement names a case; `页面.元素` is the library's, like an area.
+    return wasFirst ? "labelName" : word.includes(".") ? "atom" : "variableName";
   },
 });
 
@@ -142,26 +109,26 @@ const highlight = HighlightStyle.define([
   { tag: tags.comment, color: "var(--hl-comment)", fontStyle: "italic" },
   { tag: tags.operator, color: "var(--hl-operator)" },
   { tag: tags.labelName, color: "var(--hl-label)", fontWeight: "600" },
-  // A setting read ({x}, the name after 按设置): the 配置项 purple, as a small tag (the border comes from cfgField).
+  // A setting read ({x}, 设置.x): the 配置项 purple, as a small tag (the border comes from cfgField).
   { tag: tags.propertyName, color: "var(--color-ink)", fontWeight: "600", background: "var(--color-primary-soft)", borderRadius: "3px" },
 ]);
 
 /** A setting offered after `{`: [bad] says why it does not suit this place (shown greyed), [needDefault] the `{x|n}` it needs. */
 export interface BraceOption { id: string; label: string; detail: string; bad?: string; needDefault?: string | null }
-/** A value line offered under `按设置 x`: what to write, and what the player sees. */
+/** A value offered after `设置.x =`: what to write, and what the player sees. */
 export interface ValueOption { word: string; label: string }
-export interface ScriptNames { templates: string[]; regions: string[]; snippets: string[]; fields: string[]; pages: string[];
-  /** Settings offered after `{`, judged for the line's statement ([head]) and what follows the cursor ([after]). */
-  braces?: (head: string, after: string) => BraceOption[];
-  /** The value lines a `按设置 x` can have; null when x is no setting. */
+/** What completion offers: names scripts may write, by place. */
+export interface ScriptNames { snippets: string[]; fields: string[];
+  /** Pages 去 can go to (the page graph's); [pages] and the library's own may stand in a condition. */
+  pages: string[]; condPages: string[];
+  lib: UiLib;
+  /** Settings offered after `{`, judged for the line's statement ([head]), what stands before it and what follows the cursor ([after]). */
+  braces?: (head: string, after: string, before: string) => BraceOption[];
+  /** The values `设置.x` can be compared with; null when x is no setting. */
   values?: (field: string) => ValueOption[] | null;
-  /** 选图's library and picture; given, the cursor on `图 …` opens it (and the template list yields to it). */
-  picker?: PickerHost | null;
   /** 文字条件 and 页面引用's samples and page library; given, the cursor on `"字"@区域` or a page opens them. */
   spots?: SpotHost | null;
-  /** Set by the editor: opens 在画面上框一个 for an `@` just typed at [at]. */
-  onPick?: (at: number, point: boolean) => void;
-  /** Set by the editor in a task's step: opens 新建配置项 from a completion (after `{`, or after `按设置 `). */
+  /** Set by the editor in a task's step: opens 新建配置项 from a completion (after `{`, or after `设置.`). */
   newConfig?: (req: NewRequest) => void }
 /** A problem on a line, as a wavy underline; [col]/[len] narrow it to part of the line. */
 export interface ScriptProblem { line: number; reason: string; severity?: "error" | "warning"; col?: number; len?: number }
@@ -170,8 +137,8 @@ export interface ScriptProblem { line: number; reason: string; severity?: "error
 export type LineMark = { line: number; tone: "ok" | "bad" };
 /** Where the trial stopped, said under that line. */
 export type LineFailure = { line: number; text: string };
-/** What hovering a template name shows. */
-export type TemplateView = { src: string; meta: string };
+/** What hovering an element's name shows: how it is told, with its template's picture when it has one. */
+export type ElementView = { src: string | null; meta: string };
 
 class Dot extends GutterMarker {
   constructor(readonly tone: LineMark["tone"]) { super(); }
@@ -210,19 +177,20 @@ const gutterClicks = new WeakMap<EditorView, (line: number) => boolean>();
 const runGutter = gutter({ class: "cm-run-gutter", markers: (view) => view.state.field(runField).dots,
   domEventHandlers: { mousedown: (view, block) => gutterClicks.get(view)?.(view.state.doc.lineAt(block.from).number) ?? false } });
 
-/** A template's picture when the pointer rests on its name after 图. */
-function templateHover(look: () => ((name: string) => TemplateView | null)) {
+/** How an element is told when the pointer rests on `页面.元素` (after @ too). */
+function elementHover(look: () => ((name: string) => ElementView | null)) {
   return hoverTooltip((view, pos) => {
     const line = view.state.doc.lineAt(pos);
-    for (const m of line.text.matchAll(/图\s+([^\s@]+)/g)) {
-      const from = line.from + m.index! + m[0].length - m[1].length, to = from + m[1].length;
-      if (pos < from || pos > to) continue;
-      const shown = look()(m[1]); if (!shown) return null;
+    const text = stripComment(line.text);
+    for (const m of text.matchAll(/[^\s"“”@.]+\.[^\s"“”@.]+/g)) {
+      const from = line.from + m.index!, to = from + m[0].length;
+      if (pos < from || pos > to || inQuote(text, m.index!)) continue;
+      const shown = look()(m[0]); if (!shown) return null;
       return { pos: from, end: to, above: true, create: () => {
         const dom = document.createElement("div"); dom.className = "cm-template-tip";
-        const img = document.createElement("img"); img.src = shown.src; img.alt = m[1];
-        const text = document.createElement("div"); text.append(Object.assign(document.createElement("b"), { textContent: m[1] }), Object.assign(document.createElement("span"), { textContent: shown.meta }));
-        dom.append(img, text); return { dom };
+        if (shown.src) { const img = document.createElement("img"); img.src = shown.src; img.alt = ""; dom.append(img); }
+        const words = document.createElement("div"); words.append(Object.assign(document.createElement("b"), { textContent: m[0] }), Object.assign(document.createElement("span"), { textContent: shown.meta }));
+        dom.append(words); return { dom };
       } };
     }
     return null;
@@ -241,13 +209,13 @@ interface CfgLook {
   act: (what: "number" | "test" | "form" | "rename", id: string, pos: number) => void;
 }
 
-/** A setting's card when the pointer rests on the name after 按设置 or inside {名}: what it is, its test value, where it is read, and what to do with it. */
+/** A setting's card when the pointer rests on 设置.x or {x}: what it is, its test value, where it is read, and what to do with it. */
 function settingHover(look: () => ((id: string) => SettingView | null), cfg: () => CfgLook) {
   return hoverTooltip((view, pos) => {
     const line = view.state.doc.lineAt(pos);
     const at = pos - line.from;
-    const found = [...line.text.matchAll(/^(\s*按设置\s+)(\S+)/g)].map((m) => ({ id: m[2], from: m[1].length }))
-      .concat([...line.text.matchAll(/\{\s*([^{}|\s]+)[^{}]*\}/g)].map((m) => ({ id: m[1], from: m.index! + m[0].indexOf(m[1], 1) })))
+    const found = [...line.text.matchAll(/设置\.([^=!<>{}\s"”]+)/g)].map((m) => ({ id: m[1], from: m.index! + 3 }))
+      .concat([...line.text.matchAll(/\{\s*([^{}|/\s]+)[^{}]*\}/g)].map((m) => ({ id: m[1], from: m.index! + m[0].indexOf(m[1], 1) })))
       .find((x) => at >= x.from && at <= x.from + x.id.length);
     if (!found) return null;
     const shown = look()(found.id);
@@ -288,24 +256,24 @@ function settingHover(look: () => ((id: string) => SettingView | null), cfg: () 
   });
 }
 
-/** A number written where a setting could be read instead (反复 最多 5 次, 等待 2秒): what 💡 / ⌥↵ turns into a 配置项. */
+/** A number written where a setting could be read instead (反复 最多 5 次, 等 2秒): what 💡 / ⌥↵ turns into a 配置项. */
 export interface NumberSpot { from: number; to: number; text: string; n: number; unit: string; head: string; line: number; role: string; slot: Slot }
-/** What 新建配置项 was opened for: a number to replace, a `{` being completed, or a `按设置 ` line to write branches under. */
-export type NewRequest = { kind: "number"; spot: NumberSpot } | { kind: "brace"; from: number; to: number; head: string; after: string } | { kind: "branch"; line: number };
-const FIXED_NUMBER = /(?<![\d.,，@|{}\w-])(\d+(?:\.\d+)?)(?=\s*(秒|次))/gu;
+/** What 新建配置项 was opened for: a number to replace, a `{` being completed, or a `如果 设置.` line to become branches on it. */
+export type NewRequest = { kind: "number"; spot: NumberSpot } | { kind: "brace"; from: number; to: number; head: string; after: string; before: string } | { kind: "branch"; line: number };
+const FIXED_NUMBER = /(?<![\d.,，@|{}\w-])(\d+(?:\.\d+)?)(?=\s*(秒|次停|次|局|轮|胜|分钟))/gu;
 /** The fixed number at [pos], when it stands where the engine can read a setting. */
 function numberAt(state: EditorState, pos: number): NumberSpot | null {
   const line = state.doc.lineAt(pos);
   const text = stripComment(line.text);
   const at = pos - line.from;
   const head = text.trim().split(/\s+/)[0] ?? "";
-  if (head === "长等待") return null;
   for (const m of text.matchAll(FIXED_NUMBER)) {
     const from = m.index!, to = from + m[1].length;
     if (at < from || at > to || inQuote(text, from)) continue;
-    const slot = slotOf(head, m[2]);
+    const before = text.slice(0, from).trimStart();
+    const slot = slotOf(head, m[2], before);
     if (!slot) return null;
-    const role = m[2] === "秒" ? (head === "等待" ? "等待秒数" : "最多秒数") : head === "反复" ? "反复次数" : head === "直到" ? "直到次数" : "点击次数";
+    const role = roleOf(head, before, m[2]);
     return { from: line.from + from, to: line.from + to, text: m[1], n: Number(m[1]), unit: m[2], head, line: line.number, role, slot };
   }
   return null;
@@ -334,7 +302,7 @@ class Bulb extends WidgetType {
   }
   ignoreEvent() { return true; }
 }
-/** {x} and 按设置 x as tags, the test values after their lines, and 💡 on the number the cursor is on. */
+/** {x} and 设置.x as tags, the test values after their lines, and 💡 on the number the cursor is on. */
 function cfgField(look: () => CfgLook) {
   const build = (state: EditorState): DecorationSet => {
     const c = look();
@@ -351,7 +319,7 @@ function cfgField(look: () => CfgLook) {
         const open = line.text.lastIndexOf("{", r.col), close = line.text.indexOf("}", r.col);
         if (open < 0 || close < 0) continue;
         ranges.push(Decoration.mark({ class: cls }).range(line.from + open, line.from + close + 1));
-      } else ranges.push(Decoration.mark({ class: cls }).range(line.from + r.col, line.from + r.col + r.len));
+      } else for (const at of r.names) if (at.line <= doc.lines) { const on = doc.line(at.line); ranges.push(Decoration.mark({ class: cls }).range(on.from + at.col - 3, on.from + at.col + at.len)); }
       if (!f) continue;
       const v = c.value(r.field) ?? (r.kind === "number" && r.fallback !== null ? Number(r.fallback) : undefined);
       if (v === undefined || v === null) continue;
@@ -379,7 +347,20 @@ function cfgField(look: () => CfgLook) {
 /** A completion with a class of its own on its row (greyed, or the ＋ 新建 one). */
 type Opt = Completion & { class?: string };
 
-/** Completes by place: statement words at a line's start, templates after 图, regions after @, snippets after 用, settings after 按设置. */
+/** The line a line of [indent] is under (the nearest above indented less), and what that one is under; null at the top. */
+function above(doc: EditorState["doc"], lineNo: number, indent: number): { text: string; line: number; indent: number } | null {
+  for (let n = lineNo - 1; n >= 1; n--) {
+    const text = stripComment(doc.line(n).text);
+    if (!text.trim()) continue;
+    const own = text.length - text.trimStart().length;
+    if (own < indent) return { text: text.trim(), line: n, indent: own };
+  }
+  return null;
+}
+/** What follows these words (or a case's name) is a condition or a target. */
+const LOOKS = /(?:^\s*(?:等|如果|点|拖|扫描|答题)|\s(?:直到|且|或|没)|^\s*(?:阶段|完成|结束|停)\s+\S+)\s+$/;
+
+/** Completes by place: statement words at a line's start, areas after @, names of the library where a condition or target goes, snippets after 用, settings after 设置. */
 function completer(names: () => ScriptNames) {
   return (context: CompletionContext) => {
     const line = context.state.doc.lineAt(context.pos);
@@ -387,30 +368,26 @@ function completer(names: () => ScriptNames) {
     const list = (words: string[], type: string, from: number): { from: number; options: Completion[] } => ({ from, options: words.map((label) => ({ label, type })) });
     // Nothing in a comment.
     if (stripComment(before) !== before) return null;
+    const lib = names().lib;
+    const indent = before.length - before.trimStart().length;
     let m = /@([^\s@]*)$/.exec(before);
-    if (m) {
-      const at = list(names().regions, "constant", context.pos - m[1].length);
-      // A place not written yet: drawn on the phone's picture instead.
-      if (!m[1] && names().onPick) at.options.unshift({ label: "在画面上框一个", detail: "拉框后插入", type: "text", boost: 99,
-        apply: (_v, _c, from) => names().onPick!(from, pointBefore(before.slice(0, -1).replace(/\S*$/, (w) => w.startsWith("\"") || w.startsWith("“") ? w : ""))) });
-      return at;
-    }
-    m = /图\s+([^\s@]*)$/.exec(before);
-    // With 选图, the picture panel answers here instead of the list.
-    if (m && names().picker) return null;
-    if (m) return list(names().templates, "variable", context.pos - m[1].length);
+    if (m) return { from: context.pos - m[1].length, options: [...[...lib.areas.keys()].map((label) => ({ label, type: "constant" })),
+      ...[...lib.elements.values()].map((e) => ({ label: e.name, detail: elementNote(e), type: "variable", boost: -10 }))] };
     m = /^\s*用\s+(\S*)$/.exec(before);
     if (m) return list(names().snippets, "function", context.pos - m[1].length);
     m = /^\s*去\s+(\S*)$/.exec(before);
     if (m) return list(names().pages, "constant", context.pos - m[1].length);
     m = /\{([^{}\s|]*)$/.exec(before);
+    // In quotes: what a 收尾 may say of the flow; elsewhere the text is as written.
+    if (m && inQuote(before, before.length)) return /^\s*收尾\s/.test(before) ? list(["战绩", "局", "胜", "败", "没认出", "轮", "连败", "下一层", "分钟", "阶段", "停因", "重做"], "constant", context.pos - m[1].length) : null;
     if (m) {
       const after = line.text.slice(context.pos - line.from);
       const closed = after.startsWith("}");
       const head = before.trim().split(/\s+/)[0] ?? "";
+      const lead = before.slice(0, m.index).trimStart();
       const typed = m[1].toLowerCase();
       const from = context.pos - m[1].length;
-      const options: Opt[] = (names().braces?.(head, after) ?? [])
+      const options: Opt[] = (names().braces?.(head, after, lead) ?? [])
         .filter((f) => !typed || f.id.toLowerCase().includes(typed) || f.label.toLowerCase().includes(typed)).map((f) => ({
         label: f.id, type: "property", class: f.bad ? "cm-option-off" : undefined,
         detail: f.bad ? `${f.detail} · ${f.bad}` : f.needDefault ? `${f.detail} · 要默认值` : f.detail,
@@ -418,56 +395,63 @@ function completer(names: () => ScriptNames) {
       // Last: a new setting made for this place (its type and unit from the line), written in when saved.
       const make = names().newConfig;
       if (make) {
-        const unit = /^[^{}\s]*\}?\s*(秒|次)/.exec(after)?.[1] ?? "";
+        const unit = UNIT_AFTER.exec(after)?.[1] ?? "";
         options.push({ label: "＋ 新建配置项…", type: "text", class: "cm-option-new", detail: `数字${unit ? ` · ${unit}` : ""}`,
-          apply: (_v, _c, a, b) => make({ kind: "brace", from: a, to: b, head, after }) });
+          apply: (_v, _c, a, b) => make({ kind: "brace", from: a, to: b, head, after, before: lead }) });
       }
       // Filtered here, so the new one stays last whatever is typed.
       return { from, options, filter: false };
     }
-    m = /^\s*按设置\s+(\S*)$/.exec(before);
+    m = /设置\.([^=!<>{}\s]+)\s*(?:!=|>=|<=|=|>|<)\s*(\S*)$/.exec(before);
+    if (m) {
+      const values = names().values?.(m[1]);
+      return values ? { from: context.pos - m[2].length, options: [...values.map((v) => ({ label: v.word, detail: v.label !== v.word && `"${v.label}"` !== v.word ? v.label : undefined, type: "enum",
+        // Between quotes already there: the closing one is written over.
+        apply: (view: EditorView, _c: Completion, a: number, b: number) => { const to = v.word.endsWith("\"") && view.state.sliceDoc(b, b + 1) === "\"" ? b + 1 : b; view.dispatch({ changes: { from: a, to, insert: v.word }, selection: { anchor: a + v.word.length } }); } })),
+        { label: "没有值", detail: "没设值时", type: "keyword" }], filter: !m[2].startsWith("\"") } : null;
+    }
+    m = /设置\.([^=!<>{}\s]*)$/.exec(before);
     if (m) {
       const typed = m[1].toLowerCase();
       const options: Opt[] = names().fields.filter((x) => !typed || x.toLowerCase().includes(typed)).map((label) => ({ label, type: "property" }));
       const make = names().newConfig;
-      if (make) options.push({ label: "＋ 新建开关 / 单选", type: "text", class: "cm-option-new", detail: "写出分支",
+      if (make && /^\s*如果\s+设置\.\S*$/.test(before)) options.push({ label: "＋ 新建开关 / 单选", type: "text", class: "cm-option-new", detail: "写出分支",
         apply: () => make({ kind: "branch", line: line.number }) });
       return { from: context.pos - m[1].length, options, filter: false };
     }
-    // A value line one level under 按设置 x: that setting's values, 其他 and 没有值.
-    m = /^(\s+)(\S*)$/.exec(before);
-    if (m) {
-      const field = branchAbove(context.state.doc, line.number, m[1].length);
-      const values = field ? names().values?.(field) : null;
-      if (values) return { from: context.pos - m[2].length, options: [
-        ...values.map((v) => ({ label: v.word, detail: v.label !== v.word ? v.label : undefined, type: "enum" })),
-        { label: "其他", detail: "别的值都走这里", type: "keyword" }, { label: "没有值", detail: "没设值时", type: "keyword" }] };
+    m = /(标志|见过)\.(\S*)$/.exec(before);
+    if (m) return m[1] === "见过" ? { from: context.pos - m[2].length, options: lib.interruptions.map((x) => ({ label: x.id, detail: x.name, type: "constant" })) }
+      : list([...context.state.doc.toString().matchAll(/^\s*标志\s+(\S+)/gm)].map((x) => x[1]), "constant", context.pos - m[2].length);
+    const over = above(context.state.doc, line.number, indent);
+    const inCases = !!over && /^分情况(\s|$)/.test(over.text);
+    // A condition or a target: pages (conditions only), then the library's elements.
+    m = /(\S*)$/.exec(before)!;
+    const lead = before.slice(0, before.length - m[1].length);
+    if (!/["“]/.test(m[1]) && lead.trim() && (LOOKS.test(lead) || inCases && /^\s*\S+\s+$/.test(lead)) && (m[1] || context.explicit)) {
+      const tap = /^\s*(点|拖|扫描|答题)\s+$/.test(lead);
+      const fits = (e: LibElement) => /^\s*扫描/.test(lead) ? e.kind === "网格" : /^\s*答题/.test(lead) ? e.kind === "答题区" : tap ? !["网格", "答题区", "红点"].includes(e.kind) : !["列表", "网格", "答题区"].includes(e.kind);
+      return { from: context.pos - m[1].length, options: [
+        ...(tap ? [] : [...names().condPages.map((label) => ({ label, detail: "页面", type: "constant", boost: 5 })), { label: "没", detail: "取反，后面空一格", type: "keyword" }, { label: "设置.", detail: "比较配置项", type: "keyword" }]),
+        ...[...lib.elements.values()].filter(fits).map((e) => ({ label: e.name, detail: elementNote(e), type: "variable" }))] };
     }
     m = /^\s*(\S*)$/.exec(before);
-    if (m && (m[1] || context.explicit)) return { from: context.pos - m[1].length, options: STATEMENTS.map(([label, info]) => ({ label, detail: info, type: "keyword" })) };
+    if (m && (m[1] || context.explicit)) {
+      const words: [string, string][] = over && /^流程(\s|$)/.test(over.text) ? FLOW_LINES : over && /^扫描(\s|$)/.test(over.text) ? [["有", "还有格子"], ["最后", "只剩一格"], ["无", "一格都没有"]]
+        : inCases ? [["其他", "都不成立时，写在最后"]] : over && /^阶段(\s|$)/.test(over.text) ? [...STATEMENTS, ["超出", "连续认到太多次时"]] : STATEMENTS;
+      return { from: context.pos - m[1].length, options: words.map(([label, info]) => ({ label, detail: info, type: "keyword" })) };
+    }
     return null;
   };
 }
-
-/** The setting of the `按设置 x` a line of [indent] is a value line of (the nearest line above indented less); null when none. */
-function branchAbove(doc: EditorState["doc"], lineNo: number, indent: number): string | null {
-  for (let n = lineNo - 1; n >= 1; n--) {
-    const text = stripComment(doc.line(n).text);
-    if (!text.trim()) continue;
-    const own = text.length - text.trimStart().length;
-    if (own >= indent) continue;
-    return /^\s*按设置\s+(\S+)\s*$/.exec(text)?.[1] ?? null;
-  }
-  return null;
-}
+const UNIT_AFTER = /^[^{}\s]*\}?\s*(秒|次停|次|局|轮|胜|分钟)/;
 
 /**
  * The script editor: [value] edited in place, [onChange] on every edit, Ctrl/⌘+S calls [onSave]. [problems] (line,
  * reason) are drawn as wavy underlines on their lines. [names] feeds completion and is read when it is asked for.
  */
-export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, onJumped, onCursor, marks = [], failure = null, fail = null, template = () => null, setting = () => null }: { value: string; onChange: (text: string) => void; onSave: () => void;
+export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, onJumped, onCursor, marks = [], failure = null, fail = null, element = () => null, setting = () => null }: { value: string; onChange: (text: string) => void; onSave: () => void;
   problems: ScriptProblem[]; names: ScriptNames; goTo: { line: number; at: number } | null;
-  marks?: LineMark[]; failure?: LineFailure | null; template?: (name: string) => TemplateView | null; onJumped?: () => void;
+  marks?: LineMark[]; failure?: LineFailure | null; element?: (name: string) => ElementView | null; onJumped?: () => void;
   /** 失败行现场: what a click on the failed line's mark shows. */
   fail?: FailHost | null;
   /** What hovering a setting's name shows; null when there is no such setting. */
@@ -476,7 +460,7 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
   onCursor?: (line: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
-  // 选图 / 在画面上选: what is open, the spot closed (not opened again till the cursor leaves it), and a redraw on scroll.
+  // The popover: what is open, the spot closed (not opened again till the cursor leaves it), and a redraw on scroll.
   // [uid] names the panel for React: a new spot gets a fresh one (no state carried from the last @ or 图), the same spot
   // keeps it while its text moves.
   const [spot, setSpotState] = useState<(Spot & { uid: number }) | null>(null);
@@ -497,8 +481,8 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
   useEffect(() => { if (!fail && spotNow.current?.kind === "fail") setSpot(null); }, [fail]); // eslint-disable-line react-hooks/exhaustive-deps
   const follow = (state: EditorState, moved: boolean, mapped: number | null) => {
     if (moved) setNotice(null);
-    const rich = !!latest.current.names.spots;
-    const found = spotAt(state, state.selection.main.head, !!latest.current.names.picker, rich);
+    const pages = latest.current.names.condPages;
+    const found = latest.current.names.spots ? spotAt(state, state.selection.main.head, pages) : null;
     const open = spotNow.current;
     if (found) {
       // A spot closed before stays closed, and the panel of another spot does not stay open over it.
@@ -509,24 +493,18 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
     if (moved) dismissed.current = null;
     // Typed elsewhere: an open spot follows its text, or closes when it is gone (or another one now stands there).
     if (!open || mapped === null) return;
-    if (open.kind === "insert") { setSpot({ ...open, anchor: mapped, line: state.doc.lineAt(mapped).number, key: `insert:${mapped}` }, true); return; }
     // 失败行现场 stays open while typing elsewhere, following its line.
     if (open.kind === "fail") { setSpot({ ...open, anchor: mapped, line: state.doc.lineAt(mapped).number }, true); return; }
-    // Found again as what is open: an @ opened from 改区域 stays an @, not the text condition around it.
-    const again = spotAt(state, mapped, true, open.kind === "text" || open.kind === "page");
+    const again = spotAt(state, mapped, pages);
     setSpot(again && again.kind === open.kind && again.anchor === mapped ? again : null, true);
   };
   const followRef = useRef(follow); followRef.current = follow;
   const view = useRef<EditorView | null>(null);
-  const latest = useRef({ onChange, onSave, names, template, onCursor, setting, failure, fail });
-  latest.current = { onChange, onSave, names: { ...names, onPick: (at: number, point: boolean) => {
-    const v = view.current; if (!v) return;
-    const line = v.state.doc.lineAt(at);
-    setSpot({ kind: "insert", key: `insert:${at}`, line: line.number, anchor: at, point });
-  } }, template, onCursor, setting, failure, fail };
+  const latest = useRef({ onChange, onSave, names, element, onCursor, setting, failure, fail });
+  latest.current = { onChange, onSave, names: { ...names }, element, onCursor, setting, failure, fail };
 
   // ---- 配置项: in a task's own step, {x} are tags with their test values, a fixed number can become one, and `{` /
-  // `按设置 ` offer a new one. The task and step are the page's (/dev/tasks/<task>/steps/<step>).
+  // `设置.` offer a new one. The task and step are the page's (/dev/tasks/<task>/steps/<step>).
   const ctx = useContext(DevContext);
   const path = usePath();
   const route = match("/dev/tasks/:task/steps/:step", path) ?? match("/dev/tasks/:task", path);
@@ -566,7 +544,7 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
       state: EditorState.create({
         doc: value,
         extensions: [
-          runField, runGutter, lineNumbers(), highlightActiveLine(), history(), lintGutter(), templateHover(() => latest.current.template), settingHover(() => latest.current.setting, () => cfg.current), cfgField(() => cfg.current),
+          runField, runGutter, lineNumbers(), highlightActiveLine(), history(), lintGutter(), elementHover(() => latest.current.element), settingHover(() => latest.current.setting, () => cfg.current), cfgField(() => cfg.current),
           indentUnit.of("  "), EditorState.tabSize.of(2),
           scriptLanguage, syntaxHighlighting(highlight),
           autocompletion({ override: [completer(() => latest.current.names)], optionClass: (c) => (c as Opt).class ?? "" }),
@@ -691,11 +669,7 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
   /** Writes into the line the open spot is on (found again where it is now), then closes and goes back to the text. */
   const write = (make: (now: Spot) => { from: number; to: number; insert: string }[]) => {
     const v = view.current, open = spotNow.current; if (!v || !open) return;
-    // 在画面上框一个 writes right after its @: when that @ is gone, nothing is written.
-    if (open.kind === "insert" && (open.anchor < 1 || open.anchor > v.state.doc.length || v.state.doc.sliceString(open.anchor - 1, open.anchor) !== "@")) {
-      dismissed.current = open.key; setSpot(null); setNotice("位置变了，请重新框"); v.focus(); return;
-    }
-    const now = open.kind === "insert" ? open : spotAt(v.state, open.anchor, true, open.kind === "text" || open.kind === "page");
+    const now = spotAt(v.state, open.anchor, latest.current.names.condPages);
     if (now) {
       const list = make(now);
       const changes = v.state.changes(list);
@@ -720,20 +694,16 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
     }
     v.focus();
   };
-  /** Line [n] (a `按设置 …` being written) becomes `按设置 id` with a branch per value: 开 / 关, or each option and 其他. */
+  /** Line [n] (a `如果 设置.…` being written) becomes a 分情况 on the new setting: 开 / 关, or each option and 其他. */
   const writeBranch = (n: number, id: string, f: Obj) => {
     const v = view.current; if (!v) return;
     const line = n <= v.state.doc.lines ? v.state.doc.line(n) : null;
-    const m = line ? /^(\s*)按设置(\s|$)/.exec(line.text) : null;
+    const m = line ? /^(\s*)如果\s+设置\.\S*\s*$/.exec(line.text) : null;
     if (!line || !m) { setNotice("那一行变了，没写分支"); v.focus(); return; }
-    const ind = m[1], child = `${ind}  `, grand = `${ind}    `;
-    const word = (x: string) => /^\S+$/.test(x) && !["其他", "没有值"].includes(x) && !/^["“]/.test(x) ? x : `"${x.replace(/"/g, "")}"`;
-    const out = [`${ind}按设置 ${id}`];
-    if (f.widget === "SWITCH") out.push(`${child}开`, `${grand}# 开着时做什么`, `${child}关`, `${grand}# 关着时做什么（可空）`);
-    else {
-      for (const o of objs(f.options)) out.push(`${child}${word(String(o.value))}`, `${grand}# 选「${str(o.label) ?? String(o.value)}」时做什么`);
-      out.push(`${child}其他`, `${grand}# 别的情况（可空）`);
-    }
+    // With lines under it already, they would be left hanging.
+    const next = v.state.doc.sliceString(line.to).split("\n").slice(1).find((l) => stripComment(l).trim());
+    if (next && (next.length - next.trimStart().length > m[1].length || next.trim() === "否则")) { setNotice("下面已有内容，没写分支"); v.focus(); return; }
+    const out = branchLines(f, id).map((l) => m[1] + l);
     v.dispatch({ changes: { from: line.from, to: line.to, insert: out.join("\n") }, selection: { anchor: line.from + out.slice(0, 3).join("\n").length } });
     v.focus();
   };
@@ -746,12 +716,12 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
   const presetOf = (req: NewRequest): { preset: ConfigPreset; place: string; kinds?: ("number" | "switch" | "choice" | "multi" | "other")[] } => {
     if (req.kind === "number") {
       const at = req.spot;
-      return { preset: { label: labelForRole(at.role), widget: "NUMBER", ...numberPreset(at.slot, at.n, at.unit === "次" && at.head === "反复" ? "轮" : at.unit), recommended: at.n },
+      return { preset: { label: labelForRole(at.role), widget: "NUMBER", ...numberPreset(at.slot, at.n, at.unit === "次" && at.head === "反复" ? "轮" : at.unit === "次停" ? "次" : at.unit), recommended: at.n },
         place: `替换第 ${at.line} 行的 ${at.text}` };
     }
     if (req.kind === "brace") {
-      const unit = /^[^{}\s]*\}?\s*(秒|次)/.exec(req.after)?.[1] ?? "";
-      const slot = slotWhileTyping(req.head, req.after);
+      const unit = (UNIT_AFTER.exec(req.after)?.[1] ?? "").replace("次停", "次");
+      const slot = slotWhileTyping(req.head, req.after, req.before);
       const p = numberPreset(slot, null, unit);
       const n = view.current ? view.current.state.doc.lineAt(Math.min(req.from, view.current.state.doc.length)).number : 0;
       return { preset: { widget: "NUMBER", ...p, recommended: slot?.integer ? 3 : p.minimum }, place: `第 ${n} 行的 {…}`, kinds: ["number"] };
@@ -771,8 +741,8 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
     if (!spot || !v || !box) return null;
     const c = v.coordsAtPos(Math.min(spot.anchor, v.state.doc.length)); if (!c) return null;
     const r = box.getBoundingClientRect();
-    const width = spot.kind === "image" ? 360 : spot.kind === "fail" ? 592 : spot.kind === "text" || spot.kind === "page" ? 560 : 420;
-    const tall = spot.kind === "image" ? 520 : spot.kind === "fail" ? 600 : spot.kind === "text" ? 520 : spot.kind === "page" ? 420 : 470;
+    const width = spot.kind === "fail" ? 592 : 560;
+    const tall = spot.kind === "fail" ? 600 : spot.kind === "text" ? 520 : 420;
     const left = Math.max(8, Math.min(c.left - r.left, r.width - width - 8));
     const below = c.bottom - r.top + 6;
     const above = below + tall > r.height && c.top - r.top - 6 - tall >= 0;
@@ -782,22 +752,8 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
     <div ref={host} style={{ height: "100%" }} />
     {notice && <div className={ps.notice} role="status">{notice}</div>}
     {spot && placed && <div key={spot.uid} className={ps.shell} style={placed} data-panel>
-      {spot.kind === "image" && names.picker ? <TemplatePicker at={{ line: spot.line, name: spot.name, region: spot.region, threshold: spot.threshold }} host={names.picker} onClose={close}
-          onChoose={(name, region) => write((now) => now.kind !== "image" ? [] : [{ from: now.nameFrom, to: now.nameTo, insert: name },
-            ...(region ? [now.regionFrom !== null ? { from: now.regionFrom, to: now.regionTo!, insert: atText(region) } : { from: now.nameTo, to: now.nameTo, insert: `@${atText(region)}` }] : [])])}
-          onRegion={(region) => write((now) => now.kind !== "image" ? [] : [now.regionFrom !== null ? { from: now.regionFrom, to: now.regionTo!, insert: atText(region) }
-            : { from: now.nameTo, to: now.nameTo, insert: `@${atText(region)}` }])} />
-        : spot.kind === "at" ? <ScreenPick point={spot.point} value={spot.values} title={`第 ${spot.line} 行 · ${spot.point ? "点位" : "区域"}`} onCancel={close}
-            onDone={(vals) => write((now) => now.kind !== "at" ? [] : [{ from: now.from + 1, to: now.to, insert: now.lead + atText(vals, now.comma) }])} />
-        : spot.kind === "insert" ? <ScreenPick autoFocus point={spot.point} value={null} title={`第 ${spot.line} 行 · ${spot.point ? "点一个位置" : "框一个区域"}`} onCancel={close}
-            onDone={(vals) => write((now) => [{ from: now.anchor, to: now.anchor, insert: atText(vals) }])} />
-        : spot.kind === "text" && names.spots ? <TextPanel line={spot.line} text={spot.text} region={spot.region} whole={spot.whole} absent={spot.absent} host={names.spots} onClose={close}
-            onReplace={(word) => write((now) => now.kind !== "text" ? [] : [{ from: now.textFrom, to: now.textTo, insert: word }])}
-            onEditRegion={/^(?:[左中右]:)?-?\d/.test(spot.region) ? () => {
-              // 改区域: the same region in 在画面上选, found as the cursor on its numbers would (a named region is the library's).
-              const v = view.current; const found = v ? spotAt(v.state, spot.regionFrom, true, false) : null;
-              if (found?.kind === "at") setSpot(found);
-            } : null} />
+      {spot.kind === "text" && names.spots ? <TextPanel line={spot.line} text={spot.text} region={spot.region} whole={spot.whole} absent={spot.absent} host={names.spots} onClose={close}
+            onReplace={(word) => write((now) => now.kind !== "text" ? [] : [{ from: now.textFrom, to: now.textTo, insert: word }])} />
         : spot.kind === "page" && names.spots ? <PagePanel key={spot.page} line={spot.line} page={spot.page} host={names.spots} onClose={close} />
         : spot.kind === "fail" && fail ? <FailPanel line={spot.line} host={fail} onClose={close} /> : null}
     </div>}

@@ -38,7 +38,7 @@ export function retype(f: Obj, to: string): { next: Obj; reset: boolean } {
 /** Why [w] does not fit how the scripts read the field ([uses]); null when it does. */
 export function typeMisfit(w: string, uses: Uses): string | null {
   if (uses.numbers.length && !(isNumeric(w) || w === "SINGLE_CHOICE")) return "脚本在数字位置读它（{x}），只能是数值、滑块或选项全是数字的单选";
-  if (uses.branches.length && !(w === "SWITCH" || isChoice(w) || isNumeric(w) || w === "TEXT")) return "脚本按设置分支读它，换成这种就分不了支";
+  if (uses.branches.length && !(w === "SWITCH" || isChoice(w) || isNumeric(w) || w === "TEXT")) return "脚本按它分支，换成这种就分不了支";
   return null;
 }
 
@@ -114,7 +114,7 @@ export function ConfigForm({ taskId, fieldId, onClose, inline, onSaved, onDelete
     <div className={k.sec} ref={(el) => { secs.current[key] = el; }} aria-labelledby={`cf-${key}`}><span id={`cf-${key}`} className={k.st}>{title}</span>{children}</div>
   );
 
-  // Per option: whether the scripts' 按设置 on it take that value (✓), only through 其他, or not at all.
+  // Per option: whether the scripts' branches on it take that value (✓), only through 其他, or not at all.
   const branchOf = uses.branches.length ? (value: string) => {
     const own = uses.branches.some((b) => b.cases.some((cs) => !cs.otherwise && !cs.missing && cs.value === value));
     if (own) return <span className={k.ok}>✓</span>;
@@ -127,7 +127,7 @@ export function ConfigForm({ taskId, fieldId, onClose, inline, onSaved, onDelete
   const values = (() => {
     if (isNumeric(f.widget)) return <>
       <Line label="范围"><Bounds f={f} set={set} full /></Line>
-      <Line label="默认"><DefaultControl f={f} set={set} /><span className={k.hint}>{f.widget === "RANGE" ? "滑块要有最小、最大、步长" : "用作次数时要整数；用作秒数时不超过 600"}</span></Line>
+      <Line label="默认"><DefaultControl f={f} set={set} /><span className={k.hint}>{f.widget === "RANGE" ? "滑块要有最小、最大、步长" : "用作次数时要整数；用作“最多 N秒”时不超过 120"}</span></Line>
     </>;
     if (isChoice(f.widget)) {
       const fixed = objs(source.options).map((o) => String(o.value));
@@ -138,7 +138,7 @@ export function ConfigForm({ taskId, fieldId, onClose, inline, onSaved, onDelete
           const orig = Object.entries(all).find(([, now]) => now === from)?.[0] ?? (fixed.includes(from) ? from : null);
           return orig === null ? all : { ...all, [orig]: to };
         })} />
-        {pending.length > 0 && <span className={k.hint}>保存时同步改脚本里「按设置 {fieldId}」下的值：{pending.map(([a, b]) => `${a} → ${b}`).join("、")}{snippetBlock(lines, "") ? "（片段也用到它，要先去片段里改）" : ""}</span>}
+        {pending.length > 0 && <span className={k.hint}>保存时同步改脚本里「设置.{fieldId}」的值：{pending.map(([a, b]) => `${a} → ${b}`).join("、")}{snippetBlock(lines, "") ? "（片段也用到它，要先去片段里改）" : ""}</span>}
       </>;
     }
     if (f.widget === "SWITCH") return <Line label="默认"><DefaultControl f={f} set={set} /><span className={k.hint}>开关总有值，不用必填</span></Line>;

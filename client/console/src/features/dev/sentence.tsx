@@ -1,22 +1,21 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Chips } from "../../components/ui";
+import { isPause } from "./canvas/script";
+import { stripComment } from "./settingUse";
 import w from "./Wb.module.css";
 import s from "./Workspace.module.css";
 
 /**
- * A condition made on a picture ("领取"@x,y,w,h · 图 icon@… · 色 …) becomes a whole line before it goes into a script:
- * 等 / 点 / 如果看到 (TaskScript.kt). On a line that already waits or taps, the default is to put the new condition in
+ * A condition made on a picture (`"领取"@弹窗按钮区`) becomes a whole line before it goes into a script:
+ * 等 / 点 / 如果 (TaskScript.kt). On a line that already waits or taps, the default is to put the new condition in
  * that line's place, keeping its limits (最多 N秒 / 最多 N 次 / 偏 …); else it goes in as a new line after it.
  */
-export type Verb = "等" | "点" | "如果看到";
-export type CondKind = "text" | "image" | "color";
-const VERBS: [Verb, string][] = [["等", "等"], ["点", "点"], ["如果看到", "如果看到"]];
-/** Text and icons are mostly tapped; colour points mostly tell a page has come. */
-export const defaultVerb = (kind: CondKind): Verb => kind === "color" ? "等" : "点";
+export type Verb = "等" | "点" | "如果";
+const VERBS: [Verb, string][] = [["等", "等"], ["点", "点"], ["如果", "如果"]];
 
-/** The line(s) a condition makes: 如果看到 opens a block that taps what it saw (change it as needed). */
+/** The line(s) a condition makes: 如果 opens a block that taps what it saw (change it as needed). */
 export function sentence(verb: Verb, cond: string): string {
-  return verb === "如果看到" ? `如果看到 ${cond}\n  点 ${cond}` : `${verb} ${cond}`;
+  return verb === "如果" ? `如果 ${cond} 最多 3秒\n  点 ${cond}` : `${verb} ${cond}`;
 }
 
 /** Splits a line into its indent, words (a quoted text with its @region is one word) and trailing comment. */
@@ -28,8 +27,7 @@ function split(line: string): { indent: string; words: string[]; comment: string
     const c = line[i];
     if (quote) { word += c; if (c === quote || (quote === "“" && c === "”")) quote = null; }
     else if (c === '"' || c === "“") { word += c; quote = c; }
-    // A colour point `12,34#C83A2E` keeps its #; a # after a space starts a comment.
-    else if (c === "#" && !word) { comment = line.slice(i); break; }
+    else if (c === "#") { comment = line.slice(i); break; }
     else if (/\s/.test(c)) { if (word) words.push(word); word = ""; }
     else word += c;
     i++;
@@ -38,12 +36,13 @@ function split(line: string): { indent: string; words: string[]; comment: string
   return { indent, words, comment };
 }
 
-const WAITS = ["等", "点", "点空白", "如果看到", "如果没看到"];
-/** The verb of a line that waits for a condition (等 / 点 / 如果看到 …), else null. */
+const WAITS = ["等", "点", "如果"];
+/** The verb of a line that waits for a condition (等 / 点 / 如果), else null. */
 export function lineVerb(line: string | null | undefined): string | null {
   if (!line) return null;
   const first = split(line).words[0];
-  return first && WAITS.includes(first) ? first : null;
+  // `等 2秒` waits for nothing on the screen; a 如果 on a setting, a flag or a counter neither.
+  return first && WAITS.includes(first) && !isPause(stripComment(line).trim()) && !/^\s*如果\s+(没\s+)?(设置|标志|见过|计)\./.test(line) ? first : null;
 }
 
 /** [line] with its condition replaced by [cond]: its verb, limits, tap offset and comment stay. */
@@ -51,18 +50,19 @@ export function replaceCondition(line: string, cond: string): string {
   const { indent, words, comment } = split(line);
   const verb = words[0];
   const kept: string[] = [];
-  const tap = verb === "点" || verb === "点空白";
+  const tap = verb === "点";
   for (let i = 1; i < words.length; i++) {
     const x = words[i];
     if (x === "最多") {
       kept.push(x);
-      if (words[i + 1]) kept.push(words[++i]);
-      if (words[i + 1] === "秒" || words[i + 1] === "次") kept.push(words[++i]);
+      while (words[i + 1]) { kept.push(words[++i]); if (/[秒次]$/.test(words[i])) break; }
     } else if (x === "计" && words[i + 1]) kept.push(x, words[++i]);
     else if (tap && (x === "偏" || x === "大小") && words[i + 1]) kept.push(x, words[++i]);
-    else if (tap && x === "空白") kept.push(x);
+    else if (tap && x === "空白" || verb === "如果" && x === "看刚才") kept.push(x);
   }
-  return `${indent}${[verb, cond, ...kept].join(" ")}${comment ? ` ${comment}` : ""}`;
+  // `等 没 X` waits for X to go: the new condition is looked for the same way.
+  const not = verb !== "点" && words[1] === "没" && !words.some((x) => x === "且" || x === "或");
+  return `${indent}${[verb, ...(not ? ["没"] : []), cond, ...kept].join(" ")}${comment ? ` ${comment}` : ""}`;
 }
 
 /** Where a made condition can go: the script line it is for, with what that line says now. */
@@ -77,14 +77,13 @@ export interface InsertTarget {
 }
 
 /**
- * The made condition as a line to put in the script: 等 / 点 / 如果看到, then 「替换 L12 的条件」 (on a wait or tap line)
+ * The made condition as a line to put in the script: 等 / 点 / 如果, then 「替换 L12 的条件」 (on a wait or tap line)
  * or 「插到 L13」, and 复制. [cond] null: not complete yet ([missing] says what to fill in), nothing goes in.
  */
-export function ConditionOut({ cond, kind, target, copy, missing, className }: {
-  cond: string | null; kind: CondKind; target: InsertTarget | null; copy: (text: string) => void; missing?: string; className?: string;
+export function ConditionOut({ cond, target, copy, missing, className }: {
+  cond: string | null; target: InsertTarget | null; copy: (text: string) => void; missing?: string; className?: string;
 }) {
-  const [verb, setVerb] = useState<Verb>(defaultVerb(kind));
-  useEffect(() => { setVerb(defaultVerb(kind)); }, [kind]);
+  const [verb, setVerb] = useState<Verb>("点");
   const current = target ? lineVerb(target.lineText) : null;
   const made = cond ? sentence(verb, cond) : null;
   const replaced = cond && target && current ? replaceCondition(target.lineText!, cond) : null;
