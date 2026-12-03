@@ -38,6 +38,8 @@ export function PublishPage() {
   const [synced, setSynced] = useState<[string, boolean] | null>(null);
   const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
   const [allIssues, setAllIssues] = useState(false);
+  const [allWarnings, setAllWarnings] = useState(false);
+  const [allChanges, setAllChanges] = useState(false);
   // 发布 asks once more in a dialog that says which version, what changed and who gets it.
   const confirmBox = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -156,7 +158,7 @@ export function PublishPage() {
         <div className={p.left}>
           <section className={p.section} aria-labelledby="ch">
             <h2 id="ch" className={p.h2}>改动</h2>
-            {changes.length > 0 && <div className={p.changes}>{changes.map((c) => { const [icon, hue] = changeLook(c.key, draft.body);
+            {changes.length > 0 && <div className={p.changes}>{(allChanges ? changes : changes.slice(0, 12)).map((c) => { const [icon, hue] = changeLook(c.key, draft.body);
               return <div key={c.key} className={`${w.card} ${p.change}`} data-open={open === c.key ? "true" : undefined}>
                 <div className={p.changeTop}><Tile icon={icon} hue={hue} size={44} />
                   <span className={p.changeText}><b>{c.name}{both.has(c.key) && <span className={w.both} title="仓库也改了它，留的是你的">两边都改</span>}</b><span className={w.muted}>{c.summary}</span></span></div>
@@ -170,6 +172,7 @@ export function PublishPage() {
                   </div>
                 ))}
               </div>; })}</div>}
+            {changes.length > 12 && <button type="button" className={`${w.btn} ${w.raised} ${p.more}`} aria-expanded={allChanges} onClick={() => setAllChanges(!allChanges)}>{allChanges ? "收起" : `其余 ${changes.length - 12} 项`}</button>}
             {!changes.length && <div className={`${w.card} ${w.empty}`}>没有改动</div>}
             {base === null && changes.length > 0 && <span className={w.muted}>服务器没给上个版本的内容，只能看哪些改过</span>}
           </section>
@@ -193,7 +196,8 @@ export function PublishPage() {
             {i === 1 && check && check.issues.length > 5 && <div className={p.issue}><button type="button" className={w.linkBtn} onClick={() => setAllIssues(!allIssues)}>{allIssues ? "收起" : `其余 ${check.issues.length - 5} 处`}</button></div>}
             {i === 1 && check && (check.warnings?.length ?? 0) > 0 && <>
               <div className={p.row}><Sign tone="warn" /><span className={p.grow}>提醒 {check.warnings!.length} 条 · 不挡发布</span></div>
-              {check.warnings!.map((x, k) => issueRow(x, `w${k}`, true))}
+              {(allWarnings ? check.warnings! : check.warnings!.slice(0, 3)).map((x, k) => issueRow(x, `w${k}`, true))}
+              {check.warnings!.length > 3 && <div className={p.issue}><button type="button" className={w.linkBtn} aria-expanded={allWarnings} onClick={() => setAllWarnings(!allWarnings)}>{allWarnings ? "收起" : `其余 ${check.warnings!.length - 3} 条`}</button></div>}
             </>}
             {i === 2 && untried.map((r) => <div key={r.task.id} className={p.issue}><Dot tone={r.tone === "fail" ? "bad" : "none"} />
               <span className={p.grow}>{r.task.name}</span><Link to={`${wbPaths.task(r.task.id)}?scope=task`} className={`${w.btn} ${w.sm}`}><Icon name="play" size={16} />去试跑</Link></div>)}

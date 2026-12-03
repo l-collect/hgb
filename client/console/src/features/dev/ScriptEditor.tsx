@@ -386,8 +386,7 @@ function sentenceField(lib: () => UiLib) {
       if (indent) ranges.push(Decoration.mark({ class: "cm-rails" }).range(line.from, line.from + indent));
       const word = text.trim().split(/\s+/)[0] ?? "";
       // A wrapped line goes on under its own words, not under the signs.
-      const hang = indent * 13 + 42;
-      if (line.text.trim()) ranges.push(Decoration.line({ attributes: { style: `padding-left:${hang}px;text-indent:${4 - hang}px` } }).range(line.from));
+      if (line.text.trim()) ranges.push(Decoration.line({ attributes: { style: `padding-left:calc(${indent} * var(--rail) + 42px);text-indent:calc(${-indent} * var(--rail) - 38px)` } }).range(line.from));
       if (line.text.trim()) ranges.push(Decoration.widget({ widget: new LineSign(isVerb(word) ? word : ""), side: -1 }).range(line.from + indent));
       for (const m of text.matchAll(/"[^"]*"|“[^”]*”/g)) ranges.push(Decoration.mark({ class: "cm-quoted" }).range(line.from + m.index!, line.from + m.index! + m[0].length));
       for (const m of text.matchAll(ELEMENT)) {
@@ -645,7 +644,7 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
           EditorView.theme({
             "&": { height: "100%", minHeight: "320px", fontSize: "14px", background: "transparent" },
             ".cm-scroller": { fontFamily: "var(--font-body)", lineHeight: "26px" },
-            ".cm-content": { padding: "4px 0 120px" },
+            ".cm-content": { "--rail": "13px", padding: "4px 0 120px", minWidth: "0" },
             ".cm-line": { padding: "6px 108px 6px 4px" },
             ".cm-gutters": { background: "transparent", border: "none", color: "var(--color-faint)", fontSize: "12px" },
             ".cm-lineNumbers .cm-gutterElement": { padding: "6px 6px 0 8px", minWidth: "28px" },
@@ -659,8 +658,8 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
             ".cm-run-bad": { background: "var(--color-danger)", cursor: "pointer", boxShadow: "0 0 0 3px var(--color-track)" },
             ".cm-run-failed": { background: "var(--color-sunken)", borderRadius: "14px" },
             ".cm-run-why": { margin: "2px 12px 8px 4px", padding: "8px 14px", borderRadius: "14px", background: "var(--color-sunken)", color: "var(--color-danger)", fontWeight: "500", whiteSpace: "pre-wrap", lineHeight: "20px" },
-            // Each step in is a rail wide: two spaces, spread to 26 px.
-            ".cm-rails": { letterSpacing: "9px", backgroundImage: "linear-gradient(90deg, transparent 11px, var(--color-line) 11px, var(--color-line) 13px, transparent 13px)", backgroundSize: "26px 100%", padding: "9px 0" },
+            // Each step in is a rail wide: two spaces, each spread to --rail.
+            ".cm-rails": { letterSpacing: "calc(var(--rail) - 4px)", backgroundImage: "linear-gradient(90deg, transparent calc(var(--rail) - 2px), var(--color-line) calc(var(--rail) - 2px), var(--color-line) var(--rail), transparent var(--rail))", backgroundSize: "calc(var(--rail) * 2) 100%", padding: "9px 0" },
             ".cm-sign": { textIndent: "0", display: "inline-grid", placeItems: "center", width: "28px", height: "28px", marginRight: "10px", borderRadius: "50%", verticalAlign: "middle", background: "var(--color-sunken)", color: "var(--color-ink)" },
             ".cm-sign-1": { background: "var(--color-tint-1)", color: "var(--color-accent-1)" }, ".cm-sign-2": { background: "var(--color-tint-2)", color: "var(--color-accent-2)" },
             ".cm-sign-3": { background: "var(--color-tint-3)", color: "var(--color-accent-3)" }, ".cm-sign-4": { background: "var(--color-tint-4)", color: "var(--color-accent-4)" },
@@ -684,6 +683,8 @@ export function ScriptEditor({ value, onChange, onSave, problems, names, goTo, o
             ".cm-setting-muted": { color: "var(--color-muted)" },
             ".cm-setting-link": { color: "var(--color-ink)", marginTop: "2px" },
             // Tooltips and the completion list in the page's colours: the light base theme's #f5f5f5 left dark mode's light text unreadable.
+            // On a phone only the line with the tools keeps their room, and the rails draw in.
+            "@media (max-width: 599px)": { ".cm-content": { "--rail": "5px" }, ".cm-line": { paddingRight: "12px" }, ".cm-line.cm-activeLine": { paddingRight: "108px" } },
             "& .cm-tooltip": { background: "var(--color-raised)", color: "var(--color-ink)", border: "0", borderRadius: "20px", boxShadow: "var(--shadow-lg)" },
             "& .cm-tooltip-lint": { padding: "6px", fontFamily: "var(--font-body)", fontSize: "13px" },
             "& .cm-diagnostic": { border: "0", padding: "6px 10px" },

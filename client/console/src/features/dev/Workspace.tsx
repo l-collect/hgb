@@ -626,7 +626,9 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
     navigate((st ? devPaths.step(task.id, String(st.id)) : devPaths.taskSnippet(task.id, k.slice(8))) + q);
   };
   openKeyRef.current = (k) => openKey(k);
-  const lines = (k: OwnerKey) => (savedOf(k) ?? "").split("\n").length;
+  // The lines that do something: what 行 counts.
+  const doing = (t: string) => t.split("\n").filter((l) => l.trim() && !l.trim().startsWith("#")).length;
+  const lines = (k: OwnerKey) => doing(savedOf(k) ?? "");
   const label = !key ? "" : step && !snippetId ? str(step.name) ?? String(step.id) : key.startsWith("snippet:") ? key.slice(8) : key.slice(5);
   const stepNo = step && !snippetId ? task!.steps.indexOf(step) + 1 : null;
   // Where a made condition goes: the failed line when it is in this script, else the cursor's.
@@ -666,8 +668,6 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
     if (failIndex >= 0 && run!.traces[failIndex].step === sid) return "bad";
     return run && run.traces.some((tr) => tr.step === sid) && !(running(run) && run.traces.at(-1)?.step === sid) ? "done" : dirtyKeys.includes(ownerOfStep(st)) ? "ink" : "none";
   }) : [];
-  // The lines that do something: what 行 counts.
-  const doing = (t: string) => t.split("\n").filter((l) => l.trim() && !l.trim().startsWith("#")).length;
   const saveButton = isScript && key && <button type="button" className={`${w.btn} ${dirty ? w.primary : w.raised}`} disabled={saving || !dirty || conflicted} onClick={() => void save(key)}>
     {saving ? "保存中…" : <>{dirty ? "保存" : "已保存"}{dirty && <kbd className={s.kbd}>⌘S</kbd>}</>}</button>;
   return (
