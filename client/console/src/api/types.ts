@@ -43,7 +43,10 @@ export interface Device {
   appVersion?: string;
   /** Root as the phone last found it; null (or missing) from an App too old to report it, which shows nothing. */
   root?: DeviceRoot | null;
+  /** Set while the server holds this device's queue: one cause failed several tasks on it. Cleared with DELETE /api/devices/{id}/breaker. */
+  breaker?: DeviceBreaker | null;
 }
+export interface DeviceBreaker { reason: string; at: number }
 /**
  * none: no su; denied: su there but refused or timed out; ready: su gives uid 0. [manager] names the Root tool when the
  * phone knows it (Magisk, KernelSU …); [emulator] when it runs in one.

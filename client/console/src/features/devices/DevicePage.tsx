@@ -9,7 +9,7 @@ import { NotFound } from "../ConsolePage";
 import { appJobs, JobControls, switchNote, useRunNow, useSwitchLocked } from "../jobs/runs";
 import { RunTaskRows } from "../library/LibraryPage";
 import { AccountMenu, useAppAccounts } from "./appAccounts";
-import { AppDetail } from "./AppPage";
+import { AppDetail, BreakerBanner } from "./AppPage";
 import { deviceStatus } from "./DevicesPage";
 import { RootLine } from "./root";
 import s from "./Devices.module.css";
@@ -40,6 +40,7 @@ function DeviceDetail({ device }: { device: Device }) {
         <Muted as="span">{platformName(device.platform)} · {device.apps.length} 个应用</Muted>
       </header>
       <RootLine device={device} className={s.under} />
+      <BreakerBanner device={device} />
       {device.apps.length === 0 ? <Card><Empty>{device.online ? "这台设备上还没有护肝宝支持的游戏。" : "设备离线，上线后会显示它的应用。"}</Empty></Card> : (
         <>
           {gameIds.length > 1 && <Segments role="radiogroup" label="游戏" value={gameId} onChange={setChosen}

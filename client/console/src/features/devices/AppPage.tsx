@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { App, AppWaiting, Device } from "../../api/types";
-import { Breadcrumb, Card, Empty, Grow, Muted, PageTabs, Pill, Row, Segments, TextSelect } from "../../components/ui";
+import { api, enc } from "../../api/client";
+import { Breadcrumb, Button, Card, Empty, Grow, Muted, PageTabs, Pill, Row, Segments, TextSelect } from "../../components/ui";
+import { orToast } from "../../components/useAction";
 import { appStatus, jobSource, jobStatus, waitNext, waitReason } from "../../format";
 import { Link, navigate, paths, useQuery } from "../../router";
 import { useConsole } from "../../state/context";
@@ -29,6 +31,27 @@ export function WaitBanner({ waiting }: { waiting: AppWaiting }) {
   return <p className={s.waitBanner} role="status"><b>{waiting.text}</b>{waitNext(waiting) && <span>{waitNext(waiting)}</span>}</p>;
 }
 
+/**
+ * The server stopped giving this device jobs after one cause failed several tasks on it (an unknown pop-up, say): what
+ * failed, and resuming it once that is dealt with. Queued jobs wait meanwhile.
+ */
+export function BreakerBanner({ device }: { device: Device }) {
+  const [busy, setBusy] = useState(false);
+  if (!device.breaker) return null;
+  const resume = async () => {
+    setBusy(true);
+    await orToast(() => api(`/api/devices/${enc(device.id)}/breaker`, { method: "DELETE" }), "已恢复接任务");
+    setBusy(false);
+  };
+  return (
+    <div className={s.waitBanner} role="alert">
+      <b>已暂停接任务</b>
+      <span>{device.breaker.reason}。排队的任务先留着，处理好后再恢复。</span>
+      <Button small variant="primary" disabled={busy} onClick={resume}>恢复接任务</Button>
+    </div>
+  );
+}
+
 export function AppDetail({ device, app, base }: { device: Device; app: App; base: string }) {
   const { data } = useConsole();
   const tab = useQuery().get("tab") === "runs" ? "runs" : "run";
@@ -52,6 +75,7 @@ export function AppDetail({ device, app, base }: { device: Device; app: App; bas
         <span className={s.end}><Pill tone={tone} dot>{status}</Pill></span>
       </header>
       <RootLine device={device} className={s.under} />
+      <BreakerBanner device={device} />
       {waiting && <WaitBanner waiting={waiting} />}
       <Observed app={app} accounts={accounts} />
       <PageTabs label="应用内容" value={tab} tabs={[["run", "运行", base], ["runs", "战报", `${base}?tab=runs`]]} />
