@@ -1,10 +1,14 @@
-# Windows 安装包（exe）：在 windows-latest 上从 l-collect/hgb-private 打包，只手动触发。
+# 桌面安装包：Windows exe（windows-latest）和 macOS dmg（macos-latest，Apple 芯片），从 l-collect/hgb-private 打包，只手动触发。
 #
 # - jpackage 不能交叉打包，所以放在 Windows 机器上跑；公开库的 Actions 分钟不计费。
 # - 产物只作为本次运行的 Artifact（保留 14 天），不建 Release：对外分发前还要用户决定 MaaFramework 的分发与合规。
+# - dmg：本库 Secrets 配齐 MACOS_CERT_P12_BASE64、MACOS_CERT_PASSWORD、MACOS_SIGN_IDENTITY、APPLE_ID、
+#   APPLE_APP_PASSWORD、APPLE_TEAM_ID 时用 Developer ID 签名并公证（要 Apple 开发者账号，现在没有）；否则用免费的
+#   ad-hoc 签名、不公证。第一次打开：在「应用程序」里右键 Hgb →「打开」，或到「系统设置 → 隐私与安全性」点「仍要打开」，
+#   或执行 xattr -dr com.apple.quarantine /Applications/Hgb.app。
 # - 安装包和 zip 都不含 MaaFramework 和任务包：装好后把 maa（发布包解开，含 bin）、bundle 放在 Hgb.exe 旁边，
 #   或在程序设置里指定文件夹（见 hgb-private docs/research/windows-exe.md）。
-name: Windows exe
+name: Windows exe 与 macOS dmg
 
 on:
   workflow_dispatch:
@@ -14,9 +18,13 @@ on:
         type: string
         default: "master"
       version:
-        description: 安装包版本号，只能是数字 x.y.z（jpackage 要求）
+        description: exe 版本号，只能是数字 x.y.z（jpackage 要求）
         type: string
         default: "0.1.0"
+      mac_version:
+        description: dmg 版本号，数字 x.y.z，第一位不能是 0（macOS 要求）
+        type: string
+        default: "1.0.0"
 
 permissions:
   contents: read
@@ -72,6 +80,112 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: hgb-windows-${{ inputs.version }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: error
+
+  dmg:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check the version
+        shell: bash
+        env:
+          VERSION: ${{ inputs.mac_version }}
+        run: |
+          [[ "$VERSION" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]] || { echo "dmg 版本号要像 1.2.3 且第一位不是 0，现在是 $VERSION"; exit 1; }
+
+      - name: Checkout private repository (l-collect/hgb-private)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.HGB_PRIVATE_REPO || 'l-collect/hgb-private' }}
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.HGB_PRIVATE_REPO_TOKEN }}
+          persist-credentials: false
+          submodules: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+
+      # Signed and notarized only when every secret is there; otherwise an unsigned dmg, as before.
+      - name: Signing keychain
+        id: sign
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ] || [ -z "$IDENTITY" ] || [ -z "$APPLE_ID" ] || [ -z "$APPLE_APP_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "没有配齐 Apple 签名用的 Secrets，这次用 ad-hoc 签名、不公证。"; echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          keychain="$RUNNER_TEMP/hgb-signing.keychain-db"; keychain_password=$(openssl rand -hex 24)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          { echo "signed=true"; echo "keychain=$keychain"; } >> "$GITHUB_OUTPUT"
+
+      - name: Test, then package the dmg
+        env:
+          VERSION: ${{ inputs.mac_version }}
+          SIGNED: ${{ steps.sign.outputs.signed }}
+          KEYCHAIN: ${{ steps.sign.outputs.keychain }}
+          IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ "$SIGNED" = true ]; then
+            # The Developer ID name without its prefix, as compose.desktop.mac.signing.identity wants it.
+            identity=${IDENTITY#Developer ID Application: }
+            ./gradlew --no-daemon :client:windows:test :client:windows:packageDmg :client:windows:notarizeDmg "-PhgbMacVersion=$VERSION" \
+              -Pcompose.desktop.mac.sign=true "-Pcompose.desktop.mac.signing.identity=$identity" "-Pcompose.desktop.mac.signing.keychain=$KEYCHAIN" \
+              "-Pcompose.desktop.mac.notarization.appleID=$APPLE_ID" "-Pcompose.desktop.mac.notarization.password=$APPLE_APP_PASSWORD" \
+              "-Pcompose.desktop.mac.notarization.teamID=$APPLE_TEAM_ID"
+            dmg=$(ls client/windows/build/compose/binaries/main/dmg/*.dmg)
+            xcrun stapler validate "$dmg"
+            spctl -a -t open --context context:primary-signature -v "$dmg"
+          else
+            # No Apple developer account: an ad-hoc signature (free, not notarized), which Apple silicon needs to run it
+            # at all. The dmg is then made here, around the signed app.
+            ./gradlew --no-daemon :client:windows:test :client:windows:createDistributable "-PhgbMacVersion=$VERSION"
+            app=client/windows/build/compose/binaries/main/app/Hgb.app
+            codesign --force --deep --sign - --entitlements client/windows/src/macos/entitlements.plist "$app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep -E "Signature=adhoc|Identifier"
+            stage="$RUNNER_TEMP/dmg"; mkdir -p "$stage" client/windows/build/compose/binaries/main/dmg
+            cp -R "$app" "$stage/"; ln -s /Applications "$stage/Applications"
+            hdiutil create -volname "护肝宝" -srcfolder "$stage" -ov -format UDZO "client/windows/build/compose/binaries/main/dmg/Hgb-$VERSION.dmg"
+          fi
+
+      - name: Remove the signing keychain
+        if: always() && steps.sign.outputs.signed == 'true'
+        env:
+          KEYCHAIN: ${{ steps.sign.outputs.keychain }}
+        run: security delete-keychain "$KEYCHAIN" || true
+
+      - name: Checksums
+        run: |
+          mkdir out
+          cp client/windows/build/compose/binaries/main/dmg/*.dmg out/
+          (cd out && shasum -a 256 * > SHA256SUMS && cat SHA256SUMS && ls -l)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hgb-macos-${{ inputs.mac_version }}
           path: out/
           retention-days: 14
           if-no-files-found: error
