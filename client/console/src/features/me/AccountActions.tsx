@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, enc } from "../../api/client";
 import type { Account, EmailBindResult, MergeOffer } from "../../api/types";
-import { Button, Card, Form, Message, Muted } from "../../components/ui";
+import { Button, Card, Form, Message, Muted, PasswordInput } from "../../components/ui";
 import { useAction, useCountdown } from "../../components/useAction";
 import s from "./Me.module.css";
 
@@ -75,6 +75,42 @@ export function DeleteAccount({ account, deleted }: { account: Account; deleted:
         <input required placeholder="输入“注销”" aria-label="输入注销确认" value={word} onChange={(e) => setWord(e.target.value)} />
         <Button type="submit" variant="danger" disabled={busy || word.trim() !== "注销"}>注销</Button>
         <Button variant="link" onClick={() => setOpen(false)}>取消</Button>
+        <Message text={message?.text} ok={message?.ok} />
+      </Form>
+    </Card>
+  );
+}
+
+/**
+ * Sets a new password: proven by the current one, or by a code to the account's email when it was forgotten (or never
+ * set: an account that signs in by code or GitHub). Other browsers are signed out; this one and the devices stay.
+ */
+export function ChangePassword({ account, done, close }: { account: Account; done: (account: Account) => void; close: () => void }) {
+  const [byCode, setByCode] = useState(!account.hasPassword);
+  const [current, setCurrent] = useState("");
+  const [code, setCode] = useState("");
+  const [next, setNext] = useState("");
+  const { busy, message, run } = useAction();
+  const [left, setLeft] = useCountdown();
+  const send = () => run(async () => { await api("/api/me/password/request", { method: "POST" }); setLeft(60); return `验证码已发到 ${account.email}`; });
+  const save = () => run(async () => {
+    const body = byCode ? { password: next, code } : { password: next, currentPassword: current };
+    done(await api<Account>("/api/me/password", { method: "POST", body }));
+  });
+  const ready = next.length >= 10 && (byCode ? code.trim().length === 6 : current.length > 0);
+  return (
+    <Card as="section" aria-label={account.hasPassword ? "修改密码" : "设置密码"} className={s.notice}>
+      <b className={s.semi}>{account.hasPassword ? "修改密码" : "设置密码"}</b>
+      <Muted>改好后其他浏览器需要重新登录，手机和电脑上的护肝宝不受影响</Muted>
+      <Form inline onSubmit={save} className={s.inlineFlow}>
+        {byCode ? <>
+          <input inputMode="numeric" required autoComplete="one-time-code" placeholder="邮箱验证码" aria-label="邮箱验证码" value={code} onChange={(e) => setCode(e.target.value)} />
+          <Button disabled={busy || left > 0} onClick={send}>{left > 0 ? `${left} 秒后可重发` : "发送验证码"}</Button>
+        </> : <PasswordInput required autoComplete="current-password" placeholder="当前密码" aria-label="当前密码" value={current} onChange={(e) => setCurrent(e.target.value)} />}
+        <PasswordInput required minLength={10} autoComplete="new-password" placeholder="新密码（至少 10 位）" aria-label="新密码" value={next} onChange={(e) => setNext(e.target.value)} />
+        <Button type="submit" variant="primary" disabled={busy || !ready}>保存</Button>
+        <Button variant="link" onClick={close}>取消</Button>
+        {account.hasPassword && <Button variant="link" onClick={() => { setByCode(!byCode); setCode(""); setCurrent(""); }}>{byCode ? "用当前密码" : "忘记当前密码？用邮箱验证码"}</Button>}
         <Message text={message?.text} ok={message?.ok} />
       </Form>
     </Card>
