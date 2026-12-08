@@ -1,10 +1,12 @@
-# Windows 安装包（exe）：在 windows-latest 上从 l-collect/hgb-private 打包，只手动触发。
+# 桌面安装包：Windows exe（windows-latest）和 macOS dmg（macos-latest，Apple 芯片），从 l-collect/hgb-private 打包，只手动触发。
 #
 # - jpackage 不能交叉打包，所以放在 Windows 机器上跑；公开库的 Actions 分钟不计费。
 # - 产物只作为本次运行的 Artifact（保留 14 天），不建 Release：对外分发前还要用户决定 MaaFramework 的分发与合规。
+# - dmg 没有签名和公证：第一次打开会被 macOS 拦下，要在「系统设置 → 隐私与安全性」里点「仍要打开」，
+#   或执行 xattr -dr com.apple.quarantine /Applications/Hgb.app。
 # - 安装包和 zip 都不含 MaaFramework 和任务包：装好后把 maa（发布包解开，含 bin）、bundle 放在 Hgb.exe 旁边，
 #   或在程序设置里指定文件夹（见 hgb-private docs/research/windows-exe.md）。
-name: Windows exe
+name: Windows exe 与 macOS dmg
 
 on:
   workflow_dispatch:
@@ -14,9 +16,13 @@ on:
         type: string
         default: "master"
       version:
-        description: 安装包版本号，只能是数字 x.y.z（jpackage 要求）
+        description: exe 版本号，只能是数字 x.y.z（jpackage 要求）
         type: string
         default: "0.1.0"
+      mac_version:
+        description: dmg 版本号，数字 x.y.z，第一位不能是 0（macOS 要求）
+        type: string
+        default: "1.0.0"
 
 permissions:
   contents: read
@@ -72,6 +78,53 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: hgb-windows-${{ inputs.version }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: error
+
+  dmg:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check the version
+        shell: bash
+        env:
+          VERSION: ${{ inputs.mac_version }}
+        run: |
+          [[ "$VERSION" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]] || { echo "dmg 版本号要像 1.2.3 且第一位不是 0，现在是 $VERSION"; exit 1; }
+
+      - name: Checkout private repository (l-collect/hgb-private)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.HGB_PRIVATE_REPO || 'l-collect/hgb-private' }}
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.HGB_PRIVATE_REPO_TOKEN }}
+          persist-credentials: false
+          submodules: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+
+      - name: Test, then package the dmg
+        env:
+          VERSION: ${{ inputs.mac_version }}
+        run: ./gradlew --no-daemon :client:windows:test :client:windows:packageDmg "-PhgbMacVersion=$VERSION"
+
+      - name: Checksums
+        run: |
+          mkdir out
+          cp client/windows/build/compose/binaries/main/dmg/*.dmg out/
+          (cd out && shasum -a 256 * > SHA256SUMS && cat SHA256SUMS && ls -l)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hgb-macos-${{ inputs.mac_version }}
           path: out/
           retention-days: 14
           if-no-files-found: error
