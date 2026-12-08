@@ -125,6 +125,7 @@ export function deviceStatus(device: Device, jobs: Job[]): [string, Tone, number
   if (!device.online) return ["离线", STATE_TONES.offline, 0];
   const going = jobs.filter((job) => job.deviceId === device.id && (job.state === "RUNNING" || job.state === "LEASED"));
   if (going.length === 1) return [...jobStatus(going[0], [device]), Math.max(running, 1)];
+  if (device.breaker) return ["已暂停接任务", STATE_TONES.stuck, running];
   // Held on the phone (无障碍断开, 锁屏 …): say so instead of 运行中.
   const waiting = deviceWaiting(device);
   if (waiting) return [running ? `卡住 · ${waiting.text}` : waiting.text, STATE_TONES.stuck, running];
