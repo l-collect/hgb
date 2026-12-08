@@ -12,7 +12,7 @@ import { useConsole } from "../../state/context";
 import { useDeveloper } from "../../state/developer";
 import { ProCount, ProLimitButton, usePro } from "../../components/Pro";
 import { APP_DOWNLOAD } from "../onboarding/Onboarding";
-import { BindEmail, DeleteAccount, MergeCard } from "./AccountActions";
+import { BindEmail, ChangePassword, DeleteAccount, MergeCard } from "./AccountActions";
 import s from "./Me.module.css";
 
 /** 「免费版」 or 「Pro」 beside the email. */
@@ -150,6 +150,7 @@ export function MeAccountPage() {
   const { data } = useConsole();
   const { account, setAccount, codeInput, setCodeInput, redeem: redeemCode, redeeming: sending, unlink, unbind, logout, expires, isPro, forever, signedOut } = useMeActions();
   const [binding, setBinding] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [offer, setOffer] = useState<MergeOffer | null>(null);
   const asked = useRedeemAsked();
   const [redeeming, setRedeeming] = useState(asked);
@@ -190,6 +191,10 @@ export function MeAccountPage() {
           {account.email ? <span className={ui.tiny}>已绑定</span> : !binding && <Button small onClick={() => setBinding(true)}>绑定</Button>}
           {binding && !offer && <BindEmail done={(next) => { setAccount(next); setBinding(false); }} merge={setOffer} />}
         </Row>
+        {account.email && <Row>
+          <Grow>密码<span className={ui.tiny} style={{ display: "block" }}>{account.hasPassword ? "已设置" : "未设置，目前只能用验证码登录"}</span></Grow>
+          {!changing && <Button small onClick={() => setChanging(true)}>{account.hasPassword ? "修改" : "设置"}</Button>}
+        </Row>}
         <Row>
           <Grow>GitHub<span className={ui.tiny} style={{ display: "block" }}>{account.githubLogin ?? "未绑定"}</span></Grow>
           {account.githubLogin ? <GithubUnlink account={account} unlink={unlink} /> : <a className={s.button} href={githubStart({ link: true })}>绑定</a>}
@@ -206,6 +211,7 @@ export function MeAccountPage() {
         {showDevices && pro.full("maxDevices", data.devices.length) && <Row className={s.subRow}><Grow><span className={ui.tiny}>已达上限</span></Grow><ProLimitButton small text="添加" what="设备" /></Row>}
         {showDevices && !pro.full("maxDevices", data.devices.length) && <Row className={s.subRow}><Grow><span className={ui.tiny}>在别的设备装 App 并登录即可添加</span></Grow><a href={APP_DOWNLOAD}>下载</a></Row>}
       </Card>
+      {changing && <ChangePassword account={account} done={(next) => { setAccount(next); setChanging(false); toast("密码已更新", { tone: "ok" }); }} close={() => setChanging(false)} />}
       {offer && <MergeCard token={offer.token} offer={offer} settled={(merged) => { setOffer(null); setBinding(false); if (merged) location.reload(); }} />}
       <Button variant="danger" className={s.wide} onClick={logout}>退出登录</Button>
       <div className={s.footer}><DeleteAccount account={account} deleted={signedOut} /></div>

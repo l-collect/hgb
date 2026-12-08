@@ -9,10 +9,11 @@ import { useDeveloper } from "../../state/developer";
 import { ProCount, ProLimitButton, usePro } from "../../components/Pro";
 import { applyAppearance, readAppearance, type Appearance } from "../../theme/appearance";
 import { JumpList } from "../accounts/Settings";
-import { BindEmail, DeleteAccount, MergeCard } from "./AccountActions";
+import { BindEmail, ChangePassword, DeleteAccount, MergeCard } from "./AccountActions";
 import { GithubUnlink, QuotaLine, TierPill, TimeZone, useMeActions, useNoticeLine, useRedeemAsked } from "./MePage";
 import { APP_DOWNLOAD } from "../onboarding/Onboarding";
 import s from "./MeDesk.module.css";
+import { toast } from "../../components/Toast";
 
 const GROUPS: [string, string][] = [
   ["me-account", "会员与账号"], ["me-look", "外观与时区"], ["me-devices", "设备"], ["me-notices", "通知"], ["me-help", "帮助与关于"], ["me-dev", "开发者"],
@@ -30,6 +31,7 @@ export function MeDesk() {
   // Read again: a code redeemed elsewhere changes the tier shown here.
   useEffect(() => { api<Account>("/api/me").then(setAccount).catch(() => {}); }, [setAccount]);
   const [binding, setBinding] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [offer, setOffer] = useState<MergeOffer | null>(null);
   const [look, setLook] = useState<Appearance>(readAppearance);
   const who = account.email ?? account.githubLogin ?? "";
@@ -76,12 +78,18 @@ export function MeDesk() {
               {account.email ? <span className={ui.tiny}>已绑定</span> : !binding && <Button small onClick={() => setBinding(true)}>绑定</Button>}
               {binding && !offer && <BindEmail done={(next) => { setAccount(next); setBinding(false); }} merge={setOffer} />}
             </Row>
+            {account.email && <Row>
+              <span className={s.key}>密码</span>
+              <Grow><span className={ui.tiny}>{account.hasPassword ? "已设置" : "未设置，目前只能用验证码登录"}</span></Grow>
+              {!changing && <Button small onClick={() => setChanging(true)}>{account.hasPassword ? "修改" : "设置"}</Button>}
+            </Row>}
             <Row>
               <span className={s.key}>GitHub</span>
               <Grow><span className={ui.tiny}>{account.githubLogin ?? "未绑定"}</span></Grow>
               {account.githubLogin ? <GithubUnlink account={account} unlink={unlink} /> : <a className={s.button} href={githubStart({ link: true })}>绑定</a>}
             </Row>
           </Card>
+          {changing && <ChangePassword account={account} done={(next) => { setAccount(next); setChanging(false); toast("密码已更新", { tone: "ok" }); }} close={() => setChanging(false)} />}
           {offer && <MergeCard token={offer.token} offer={offer} settled={(merged) => { setOffer(null); setBinding(false); if (merged) location.reload(); }} />}
           <div className={s.danger}><DeleteAccount account={account} deleted={signedOut} /></div>
         </section>
