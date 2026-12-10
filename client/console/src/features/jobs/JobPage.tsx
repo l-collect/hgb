@@ -136,6 +136,14 @@ export function JobPage({ id }: { id: string }) {
   const waiting = jobWaiting(job, data.devices);
   const why = whyTone(job);
   const stop = developer && events ? stopOf(events, job) : null;
+  // While it runs and nothing else is said about it (a wait, a reason it waits), the page says how far it is, rather
+  // than showing a title over nothing: a player has no step log to read.
+  const current = events ? [...events].reverse().find((event) => event.kind === "step-started" && event.stepName) : undefined;
+  const progress = !ACTIVE.has(job.state) || waiting || waitReason(job) || job.cancelRequested ? ""
+    : job.state === "WAITING" ? "等可用的手机接手"
+    : job.state === "QUEUED" ? "排队中，轮到时手机会开始"
+    : current?.stepName ? `正在跑：${current.stepName}`
+    : job.state === "LEASED" ? "手机已收到，正在开始" : "正在手机上跑";
   return (
     <>
       <Breadcrumb items={crumbs} />
@@ -159,6 +167,7 @@ export function JobPage({ id }: { id: string }) {
       {again.message && !again.message.ok && <p role="alert" className={s.noteBad}>{again.message.text}</p>}
       {waiting && <WaitBanner waiting={waiting} />}
       {waitReason(job) && <p role="status" className={s.waitNote}>{label}：{waitReason(job)}</p>}
+      {progress && <p role="status" className={s.progressNote}>{progress}</p>}
       {(job.state === "FAILED" || job.state === "UNKNOWN" || job.state === "SKIPPED" || (job.state === "CANCELLED" && stopped)) && (
         <section aria-labelledby="why" className={`${s.why} ${s[`why_${why || "neutral"}`] ?? ""}`}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 17h.01" /></svg>

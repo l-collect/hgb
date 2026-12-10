@@ -76,7 +76,7 @@ export function MePage() {
             <span className={s.whoLine}><b className={s.email}>{who}</b><TierPill account={account} /></span>
             <span className={ui.tiny}>{data.devices.length} 台设备 · {data.accounts.length} 个账号 · {data.plans.length} 个计划</span>
           </span>
-          <span className={ui.tiny}>会员 ›</span>
+          <span className={ui.tiny} style={{ whiteSpace: "nowrap", flex: "none" }}>会员 ›</span>
         </Link>
       </Card>
       <Card flush as="section" aria-label="通知">

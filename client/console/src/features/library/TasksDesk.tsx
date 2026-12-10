@@ -3,7 +3,7 @@ import { api, enc } from "../../api/client";
 import type { Device, App, Game, GameAccount, GameTask, Plan } from "../../api/types";
 import { RunningHero } from "../../components/Hero";
 import { Button, ButtonLink, Card, CardHead, Empty, LiveSwitch, PageHeader, Pill, Row, Segments, SegmentTabs, TextSelect, join, ui, Tag, CategoryTile } from "../../components/ui";
-import { clockText, jobStatus, shortTime } from "../../format";
+import { accountLabel, clockText, jobStatus, shortTime } from "../../format";
 import { leave, Link, navigate, paths, useQuery } from "../../router";
 import { useConsole } from "../../state/context";
 import { useDesk } from "../../shell/useWidth";
@@ -58,7 +58,7 @@ export function TasksDesk({ gameId, taskId }: { gameId?: string; taskId?: string
     if (!account) { navigate(paths.accounts); return; }
     return run.run(target, account.id, place ? { deviceId: place.device.id, appKey: place.app.key } : null);
   };
-  const accountOptions = accounts.map((a): [string, string] => [a.id, a.nickname ? `${a.name} · ${a.nickname}` : a.name]);
+  const accountOptions = accounts.map((a): [string, string] => [a.id, accountLabel(a)]);
   const placeOptions: [string, string][] = [["", "自动分配"], ...places.map((p): [string, string] => [p.value, p.label])];
   const pickers = accounts.length > 0 ? {
     account: <TextSelect label="账号" value={account?.id ?? ""} onChange={pickAccount} options={accountOptions} />,

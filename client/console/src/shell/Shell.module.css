@@ -132,9 +132,11 @@
     background: color-mix(in srgb, var(--color-bg) 85%, transparent); backdrop-filter: blur(12px);
   }
   .topTitle { flex: 1 0 auto; font-size: var(--text-title); font-weight: 500; white-space: nowrap; }
-  /* The primary page's actions (PageHeader's aside) at the end of the bar; the connection then shows as its dot only. */
+  .topBack { color: inherit; text-decoration: none; }
+  /* The primary page's actions (PageHeader's aside) at the end of the bar; the connection then shows as its dot only.
+     Only a control counts: a page's aside can be an empty wrapper (no actions for now), which takes no room. */
   .topSlot { display: flex; justify-content: flex-end; min-width: 0; flex: 0 1 auto; }
-  .topSlot:not(:empty) ~ .liveShort .liveShortText { display: none; }
+  .topSlot:has(button, a, select, input) ~ .liveShort .liveShortText { display: none; }
   .liveShort { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--color-muted); }
   .topAdmin { display: inline; flex: none; font-size: var(--text-sm); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; color: var(--color-ink); }
   .nav {

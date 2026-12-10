@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api, enc } from "../../api/client";
 import type { CloudTask, ConfigView, Device, Game, GameAccount, GameTask, Job } from "../../api/types";
 import { Breadcrumb, Button, ButtonLink, Card, CardHead, Empty, PageHeader, Pill, Row, Segments, SegmentTabs, TextSelect, ui, Tag, CategoryTile } from "../../components/ui";
-import { actionKind, ACTIVE, JOB_STATES, jobStatus, type Tone } from "../../format";
+import { accountLabel, actionKind, ACTIVE, JOB_STATES, jobStatus, type Tone } from "../../format";
 import { leave, Link, navigate, paths, useQuery } from "../../router";
 import { useConsole } from "../../state/context";
 import { NotFound } from "../ConsolePage";
@@ -149,7 +149,7 @@ export function LibraryPage() {
           <span className={s.pickers}>
             <span className={ui.tiny}>账号</span>
             <TextSelect label="账号" value={activeAccount?.id ?? ""} onChange={(next) => { setChosenAccountId(next); clear(); }}
-              options={gameAccounts.map((a): [string, string] => [a.id, a.nickname ? `${a.name} · ${a.nickname}` : a.name])} />
+              options={gameAccounts.map((a): [string, string] => [a.id, accountLabel(a)])} />
             <span className={ui.tiny}>设备</span>
             <TextSelect label="设备" value={place ? where : ""} onChange={(next) => { setWhere(next); clear(); }}
               options={[["", "自动分配"], ...places.map((p): [string, string] => [p.value, p.label])]} />
@@ -327,7 +327,7 @@ function TaskStepDetail({ gameId, taskId, detail, step }: { gameId: string; task
       <PageHeader title={step.name} subtitle={`${detail.name} · 步骤 ${step.index}${detail.stepDetails?.length ? ` / ${detail.stepDetails.length}` : ""}`} aside={<DevStepButton gameId={gameId} taskId={taskId} stepId={step.id} />} />
       <div className={s.stepState}>
         <span className={s.willRun}><i data-run={willRun ? "yes" : "no"} />{willRun ? "这次会跑" : "这次跳过"}</span>
-        {step.conditionLabel && <span className={ui.tiny}>准入：{step.conditionLabel}</span>}
+        {step.conditionLabel && <span className={ui.tiny}>{step.conditionLabel}</span>}
       </div>
 
       <div className={s.stepCols}>
