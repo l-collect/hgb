@@ -5,7 +5,7 @@ import { Breadcrumb, Button, Card, CardHead, LiveSelect, PageTabs, Pill, Row, ui
 import { orToast } from "../../components/useAction";
 import { ProLockCard, usePro } from "../../components/Pro";
 import { ask } from "../../components/Confirm";
-import { shortTime } from "../../format";
+import { accountLabel, shortTime } from "../../format";
 import { Link, navigate, paths } from "../../router";
 import { useConsole } from "../../state/context";
 import { NotFound } from "../ConsolePage";
@@ -54,7 +54,7 @@ function AccountSettingsTab({ account, gameName, tasks, interruptions }: { accou
     const partnerIds = [next1, next2].filter((id, idx, arr) => id && arr.indexOf(id) === idx);
     return api(`/api/accounts/${enc(account.id)}/coop-partners`, { method: "PUT", body: { partnerIds } });
   };
-  const peerName = (a: GameAccount): [string, string] => [a.id, a.nickname ? `${a.name} · ${a.nickname}` : a.name];
+  const peerName = (a: GameAccount): [string, string] => [a.id, accountLabel(a)];
   const remove = () => void removeAccount(account, () => navigate(paths.accounts, { force: true }));
   const clearSnapshot = async () => {
     if (!await ask({ title: `清除「${account.name}」的登录快照？`, body: "之后要切到它，得重新读取登录", ok: "清除", danger: true })) return;

@@ -316,6 +316,10 @@ export function CardHead({ title, aside, soft, id }: { title: ReactNode; aside?:
 export function FootBar({ children }: { children: ReactNode }) { return <div className={s.footBar} data-footbar="">{children}</div>; }
 
 export function Breadcrumb({ items }: { items: [string, string | null][] }) {
+  const narrow = useNarrow();
+  const top = useContext(TopBarContext);
+  // Narrow, the top bar already leads back to the section: 「设备与战报 / 通知」 would only say it twice.
+  if (narrow && !top.primary && items.length <= 2) return null;
   return (
     <nav aria-label="位置" className={s.crumbs}>
       {items.map(([text, to], i) => <span key={i}>{i > 0 && " / "}{to ? <Link to={to}>{text}</Link> : <span aria-current={i === items.length - 1 ? "page" : undefined}>{text}</span>}</span>)}

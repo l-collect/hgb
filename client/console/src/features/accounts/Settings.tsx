@@ -148,7 +148,7 @@ export function TaskStepsList({
         const willRun = stepWillRun(step, values);
         const provided = step.providedFieldIds?.length ?? 0;
         const summary = [
-          step.conditionLabel ? `准入：${step.conditionLabel}` : null,
+          step.conditionLabel || null,
           provided ? `${provided} 项设置` : null,
           `${step.actionCount ?? step.actions?.length ?? 0} 个动作`,
         ].filter(Boolean).join(" · ");

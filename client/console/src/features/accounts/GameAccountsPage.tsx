@@ -202,7 +202,7 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
   const accountsFull = pro.full("maxGameAccounts", data.accounts.length);
   const accountCount = pro.count("maxGameAccounts", data.accounts.length);
   // Onmyoji accounts are made by reading a phone's login, so there is no 添加 to lock: the chips end with 「＋ · Pro」.
-  const moreAccounts = isOnmyoji && accountsFull && <ProLimitButton small text="＋" what="游戏账号" className={s.chipLimit} />;
+  const moreAccounts = isOnmyoji && accountsFull && <ProLimitButton small text="＋ 更多账号" what="游戏账号" className={s.chipLimit} />;
   const noDevice = data.devices.length === 0;
 
   return (

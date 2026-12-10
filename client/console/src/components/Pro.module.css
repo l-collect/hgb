@@ -41,6 +41,7 @@
 .limit .pro { color: var(--color-ink); }
 .limitSmall { min-height: var(--control-height-sm); }
 .count { color: var(--color-muted); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; }
+.countWhy { font-weight: 400; }
 .countFull { color: var(--color-warn); }
 /* A locked block of rows with more rows after it keeps the line under its last row. */
 .lockCard:not(:last-child) > .under > :last-child { border-bottom: 1px solid var(--color-line); }

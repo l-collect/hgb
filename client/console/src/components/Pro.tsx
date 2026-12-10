@@ -86,5 +86,6 @@ export function ProLimitButton({ text = "新建", what, small, label, className 
 export function ProCount({ text }: { text: string | null }) {
   if (!text) return null;
   const [, have, max] = /(\d+)\/(\d+)/.exec(text)?.map(Number) ?? [];
-  return <span className={join(p.count, have >= max && p.countFull)}>{text}</span>;
+  // 「1/2」 alone does not say what the 2 is: the free plan's limit.
+  return <span className={join(p.count, have >= max && p.countFull)} title={`免费版最多 ${max}`}>{text}<span className={p.countWhy}> · 免费版</span></span>;
 }

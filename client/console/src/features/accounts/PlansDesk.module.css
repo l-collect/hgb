@@ -10,8 +10,9 @@
 .time { font-size: 16px; }
 .name { display: flex; flex-direction: column; gap: 2px; }
 .nameLine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.days { display: flex; gap: 3px; }
-.day { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 12px; background: var(--color-sunken); color: var(--color-muted); }
+/* Seven days fit the 174px column: 7 × 22 + 6 × 2 = 166. */
+.days { display: flex; gap: 2px; }
+.day { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 12px; background: var(--color-sunken); color: var(--color-muted); }
 .dayOn { background: var(--color-primary); color: var(--color-on-primary); }
 .last { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 

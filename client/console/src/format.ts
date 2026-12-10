@@ -113,6 +113,9 @@ export function nextTime(value: number): string {
 export const seconds = (ms: number) => ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} 秒` : `${Math.floor(ms / 60000)} 分 ${Math.round((ms % 60000) / 1000)} 秒`;
 
 const PLATFORMS: Record<string, string> = { android: "Android", windows: "Windows 桌面端", ios: "iOS" };
+/** A game account as a picker lists it: its name, and the in-game nickname too when the name does not already hold it. */
+export const accountLabel = (account: { name: string; nickname?: string | null }) =>
+  account.nickname && !account.name.includes(account.nickname) ? `${account.name} · ${account.nickname}` : account.name;
 export const platformName = (platform: string) => PLATFORMS[platform.toLowerCase()] ?? platform;
 
 /** The plan a job came from; empty for a run started by hand, which needs no saying. */

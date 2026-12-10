@@ -44,12 +44,17 @@ export function Shell({ section, connection, full, admin, stale, children }: { s
   const current = section === "dev" && !developer ? "me" : section;
   const path = usePath();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const sectionRoot = LINKS.find(([id]) => id === section)?.[3];
   const live = <><span className={s.liveDot} data-state={connection} aria-hidden="true" /><span className={s.liveText}>{LIVE_SHORT[connection]}</span></>;
   return (
     <div className={s.shell} data-wide={section === "dev" || full === true} data-dev={section === "dev" ? "true" : undefined}>
       {/* Narrow: a top bar naming the section; the four tabs float at the bottom. */}
       <header className={s.top}>
-        <Mark size={26} /><b className={s.topTitle}>{TITLES[section]}</b>
+        <Mark size={26} />
+        {/* On a page under a section the name leads back to the section, and the page's breadcrumb leaves it out. */}
+        {sectionRoot && !PRIMARY.has(path)
+          ? <Link to={sectionRoot} className={`${s.topTitle} ${s.topBack}`} aria-label={`回到${TITLES[section]}`}><span aria-hidden="true">‹ </span>{TITLES[section]}</Link>
+          : <b className={s.topTitle}>{TITLES[section]}</b>}
         {admin && <Link className={s.topAdmin} to="/admin">后台</Link>}
         <span ref={setSlot} className={s.topSlot} />
         <span className={s.liveShort} role="status" title={LIVE[connection]}><span className={s.liveDot} data-state={connection} aria-hidden="true" /><span className={s.liveShortText}>{LIVE_SHORT[connection]}</span></span>
