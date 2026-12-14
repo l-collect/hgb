@@ -79,7 +79,7 @@ const FLOW_LINES: [string, string][] = [
   ["输了", "按配置项再打、跳过或停"], ["跳过", "输了选跳过时做"], ["善后", "结束后做"], ["标志", "声明一个记号"], ["收尾", "某个停因说什么"],
 ];
 const LEADING = new Set([...STATEMENTS, ...FLOW_LINES].map(([w]) => w).concat("超出"));
-const MODIFIERS = new Set(["且", "或", "没", "整段", "看刚才", "偏", "大小", "空白", "到", "用时", "最多", "最长", "连败", "无进展", "直到", "计", "在", "里的", "命中格",
+const MODIFIERS = new Set(["且", "或", "没", "整段", "看刚才", "偏", "大小", "随", "空白", "到", "用时", "最多", "最长", "连败", "无进展", "直到", "计", "在", "里的", "命中格",
   "可停", "记", "胜", "败", "轮末", "类", "弹窗", "战斗", "页面", "开", "关", "没有值", "其他", "秒", "次", "局", "轮", "分钟", "次停"]);
 
 /** Colors each part of a line: its statement word, quoted text, names of the library, @area, settings, numbers, comments, and a case's name. */
