@@ -187,3 +187,8 @@ export interface Channel { id: string; kind: ChannelKind; name: string; enabled:
 export interface ChannelSave { kind: ChannelKind; name: string; enabled: boolean; rules: string[]; fields: Record<string, string>; clear?: string[] }
 export type DeliveryState = "PENDING" | "SENT" | "FAILED";
 export interface Delivery { id: string; channelId?: string | null; channelName: string; state: DeliveryState; attempts: number; at: number; nextAt?: number | null; error: string; test: boolean }
+/** GET /api/jobs/stats: each job once; [failed] ran and failed, [notRun] failed before it started. */
+export interface JobTally { completed: number; failed: number; notRun: number; skipped: number; cancelled: number }
+export interface TaskTally { taskId: string; taskName: string; tally: JobTally }
+export interface ReasonCount { reason: string; count: number }
+export interface JobStats { from: number; to: number; total: JobTally; tasks: TaskTally[]; failed: ReasonCount[]; skipped: ReasonCount[] }
