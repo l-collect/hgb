@@ -11,6 +11,7 @@ import { ProCount, ProLimitButton, usePro } from "../../components/Pro";
 import { FILTER_STATES, lastFinished, PagedRuns } from "../jobs/runs";
 import { useWide } from "../../shell/useWidth";
 import { RunsDesk } from "./RunsDesk";
+import { SuccessRate } from "./SuccessRate";
 import { RootLine } from "./root";
 import s from "./Devices.module.css";
 
@@ -66,6 +67,7 @@ export function DevicesPage() {
           ? <InstallAppCard />
           : <div className={s.grid}>{data.devices.map((device) => <DeviceCard key={device.id} device={device} accounts={data.accounts} jobs={data.jobs} />)}</div>}
       </section>
+      <SuccessRate />
       {wide ? <RunsDesk /> : (
         <section aria-labelledby="recent" className={s.section}>
           <h2 id="recent" className={s.h2}>战报</h2>
