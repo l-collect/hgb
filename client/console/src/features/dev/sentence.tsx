@@ -57,7 +57,7 @@ export function replaceCondition(line: string, cond: string): string {
       kept.push(x);
       while (words[i + 1]) { kept.push(words[++i]); if (/[秒次]$/.test(words[i])) break; }
     } else if (x === "计" && words[i + 1]) kept.push(x, words[++i]);
-    else if (tap && (x === "偏" || x === "大小") && words[i + 1]) kept.push(x, words[++i]);
+    else if (tap && (x === "偏" || x === "大小" || x === "随") && words[i + 1]) kept.push(x, words[++i]);
     else if (tap && x === "空白" || verb === "如果" && x === "看刚才") kept.push(x);
   }
   // `等 没 X` waits for X to go: the new condition is looked for the same way.
