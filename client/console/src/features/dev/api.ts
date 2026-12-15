@@ -134,6 +134,8 @@ export const dev = {
     return api<Sample>(path, { method: "POST", body: png });
   },
   sampleImage: (id: string) => apiUrl(`/api/dev/samples/${enc(id)}/image`),
+  /** A small JPEG of the sample for lists (480 wide, cached by the browser); [thumbFallback] swaps in the full picture if it fails. */
+  sampleThumb: (id: string) => apiUrl(`/api/dev/samples/${enc(id)}/thumb`),
   /** Reads every text on the sample on the server, with the phone's recognizer: no phone needed. */
   recognizeSample: (id: string) => api<Sample>(`/api/dev/samples/${enc(id)}/recognize`, { method: "POST" }),
   changeSample: (id: string, change: { name?: string; privateRegions?: number[][] }) => api<Sample>(`/api/dev/samples/${enc(id)}`, { method: "PATCH", body: change }),
@@ -249,3 +251,11 @@ export async function matchOnServer(req: { target: string; sample: string; templ
     return null;
   }
 }
+
+/** For a list's `<img src={dev.sampleThumb(id)}>`: a server without thumbnails yet serves the full picture instead. */
+export const thumbFallback = (id: string) => (e: { currentTarget: HTMLImageElement }) => {
+  const img = e.currentTarget;
+  if (img.dataset.full) return;
+  img.dataset.full = "1";
+  img.src = dev.sampleImage(id);
+};

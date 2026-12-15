@@ -12,7 +12,7 @@ import "@xyflow/react/dist/base.css";
 import { redo as cmRedo, undo as cmUndo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import type { Obj } from "../api";
-import { dev, type Sample } from "../api";
+import { dev, thumbFallback, type Sample } from "../api";
 import { pctStyle, placeBox, type Placed } from "../layout";
 import { plainElement } from "../library";
 import { str } from "../model";
@@ -492,7 +492,7 @@ function Thumb({ t, sample, game }: { t: { template?: string; place?: Placed }; 
   const w = sample ? Math.round(40 * sample.width / sample.height) : 0;
   return <>
     {t.place && sample ? <span className={c.shot} style={{ width: w }}>
-      <img src={dev.sampleImage(sample.id)} alt="" loading="lazy" />
+      <img src={dev.sampleThumb(sample.id)} onError={thumbFallback(sample.id)} alt="" loading="lazy" />
       {r && <i style={pctStyle([r[0], r[1], Math.max(.04, r[2]), Math.max(.08, r[3])])} />}
     </span> : !t.template && <span className={c.shot} data-empty>没有画面</span>}
     {t.template && <span className={c.tpl}><img src={dev.templateImage(game, t.template)} alt={t.template} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} /></span>}

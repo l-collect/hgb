@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { ask } from "../../components/Confirm";
 import { join, SegmentTabs } from "../../components/ui";
 import { navigate, useLeaveGuard, useQuery } from "../../router";
-import { dev, sampleNow, type DraftPatch, type Obj, type Sample, type SampleText } from "./api";
+import { dev, sampleNow, thumbFallback, type DraftPatch, type Obj, type Sample, type SampleText } from "./api";
 import { pixelsOf } from "./colors";
 import { useDev } from "./context";
 import { ANCHORS, applyChange, COSTS, costOf, countUses, elementProblem, fitBox, followText, freeName, elementAt, isRare, LAYERS, libraryPages, nameProblem, needsNote, onlyTeller, pageElements, pageIs, placedOf, rebase, renameIn, scriptsOf, tidy,
@@ -489,7 +489,7 @@ export function ElementEditor() {
   const strip = <div className={s.strip} role="group" aria-label="屏幕">{shapes.map((x) => {
     const l = cur ? mine?.get(x.id) : undefined; const st = !x.samples.length ? "none" : cur ? l?.st ?? "wait" : "idle"; const p = x.samples[0];
     return <button key={x.id} type="button" aria-pressed={x.id === shape.id} className={s.shape} onClick={() => { setShapeId(x.id); setChosen(null); setHint(null); setZoom(1); autoDone.current = ""; }}>
-      {tier !== "n" && !full && <span className={s.mini} style={{ aspectRatio: String(ratioOf(x)) }}>{p && <img src={dev.sampleImage((l?.sample ?? p).id)} alt="" />}{p && cur && <i style={pctOf(placeBox(placedOf(cur.e), [(l?.sample ?? p).width, (l?.sample ?? p).height]), [(l?.sample ?? p).width, (l?.sample ?? p).height])} />}</span>}
+      {tier !== "n" && !full && <span className={s.mini} style={{ aspectRatio: String(ratioOf(x)) }}>{p && <img src={dev.sampleThumb((l?.sample ?? p).id)} onError={thumbFallback((l?.sample ?? p).id)} alt="" loading="lazy" />}{p && cur && <i style={pctOf(placeBox(placedOf(cur.e), [(l?.sample ?? p).width, (l?.sample ?? p).height]), [(l?.sample ?? p).width, (l?.sample ?? p).height])} />}</span>}
       <span className={s.shapeText}><b>{x.id}</b><span>{st !== "idle" && <i className={s.dot} data-st={st} />}{tier !== "n" && !full && (st === "idle" ? "有样本" : WORD[st as keyof typeof WORD])}</span></span></button>; })}</div>;
   const zoomBar = <div className={s.zoom} role="group" aria-label="缩放"><button type="button" aria-label="缩小" className={s.round} onClick={() => setZoom((z) => clamp(z / 1.5, 1, 8))}>−</button>
     <button type="button" className={join(s.round, s.zoomText)} aria-label={`当前 ${Math.round(view.k * 100)}%，${zoom > 1.05 ? "看全图" : "放大"}`} onClick={near}>{Math.round(view.k * 100)}%</button>
