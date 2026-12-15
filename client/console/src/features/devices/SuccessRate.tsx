@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
-import type { JobStats, JobTally } from "../../api/types";
+import type { CauseCount, CauseOwner, JobStats, JobTally } from "../../api/types";
+import { OWNER_TEXT } from "../jobs/Cause";
 import { Card, TextSelect } from "../../components/ui";
 import { useConsole } from "../../state/context";
 import s from "./SuccessRate.module.css";
@@ -67,6 +68,7 @@ export function SuccessRate() {
           })}
         </div>
       )}
+      <ByCause causes={stats.causes ?? []} />
       {(stats.failed.length > 0 || stats.skipped.length > 0) && (
         <div>
           <button type="button" className={s.more}
@@ -80,5 +82,28 @@ export function SuccessRate() {
         </div>
       )}
     </Card>
+  );
+}
+
+const OWNERS: CauseOwner[] = ["FIX", "USER", "WAIT"];
+/**
+ * 按原因: the failed and not-run jobs by kind of cause, under who acts on them, so the ones the user can fix by
+ * themselves (settings, line-up, the phone) stand apart from those a script fix handles and those that pass by themselves.
+ */
+function ByCause({ causes }: { causes: CauseCount[] }) {
+  const groups = OWNERS.map((owner) => [owner, causes.filter((c) => c.owner === owner)] as const).filter(([, list]) => list.length > 0);
+  if (!groups.length) return null;
+  return (
+    <div className={s.causes} role="list" aria-label="没成功的按原因">
+      {groups.map(([owner, list]) => (
+        <div key={owner} role="listitem" className={s[`cause_${owner}`]}>
+          <h3>{OWNER_TEXT[owner]} <b>{list.reduce((n, c) => n + c.failed + c.notRun, 0)}</b></h3>
+          <ul>{list.map((c) => (
+            <li key={c.kind}><span>{c.label}</span>
+              <span className={s.causeNum}>{[c.failed ? `失败 ${c.failed}` : "", c.notRun ? `没执行 ${c.notRun}` : ""].filter(Boolean).join(" · ")}</span></li>
+          ))}</ul>
+        </div>
+      ))}
+    </div>
   );
 }
