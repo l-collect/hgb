@@ -29,6 +29,7 @@ import type { FailHost, PageInfo, SpotHost } from "./SpotPanels";
 import { judgeOnServer } from "./api";
 import { pctStyle, shareOf } from "./layout";
 import { elementNote, placeNamed, uiLibOf } from "./library";
+import { isRef } from "./elements";
 import { serverIdOf } from "./PageGraph";
 import { conditionsOf, entryId } from "./StatesPage";
 import { braceFit, isPhaseScript, lintSettings, readsAsNumber, settingView, slotWhileTyping, spanOf, valuesOf, valueWord, type SettingView } from "./settingUse";
@@ -398,8 +399,8 @@ export function Workspace({ task: taskId, step: stepId, snippet: snippetId }: { 
     const uiPageOf = (word: string): PageInfo | null => {
       const def = ui[word]; if (!isObj(def)) return null;
       const names = arr(def.is).map(String);
-      const els = names.map((n) => uiLib.elements.get(`${word}.${n}`));
-      return { id: word, name: word, conditions: names.map((n, i) => els[i] ? `${n}（${elementNote(els[i]!)}）` : n), templates: els.flatMap((e) => e?.template ? [e.template] : []), to: [] };
+      const els = names.map((n) => uiLib.elements.get(isRef(word, n).ref));
+      return { id: word, name: word, conditions: names.map((n, i) => els[i] ? `${n}（${elementNote(els[i]!)}）` : n), templates: els.flatMap((e, i) => e?.template && !isRef(word, names[i]).not ? [e.template] : []), to: [] };
     };
     return {
       samples: () => {

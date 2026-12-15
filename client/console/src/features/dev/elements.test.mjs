@@ -86,5 +86,16 @@ try {
     const got = v.pickColors({ width: W, height: H, data: pic.data }, [30, 20, 20, 16]); assert.ok(got.length > 1);
     for (const q of got) { assert.ok(q.x >= 30 && q.x < 50 && q.y >= 20 && q.y < 36); const i = (q.y * W + q.x) * 4; assert.equal(q.hex.toLowerCase(), [0, 1, 2].map((k) => pic.data[i + k].toString(16).padStart(2, "0")).join("")); }
   });
+  test("renaming an element follows it into other pages' is (cross-page and 没)", () => {
+    const b = { targets: [{ id: "g", library: { ui: { pages: {
+      公共: { is: [], elements: { 获得奖励: { layer: "ui", anchor: "中上", box: [0, 0, 10, 10], text: "获得奖励" } } },
+      庭院: { is: ["探索", "没 公共.获得奖励", "公共.获得奖励"], elements: { 探索: { layer: "ui", anchor: "中上", box: [0, 0, 10, 10], text: "探索" } } } } } } }] };
+    const v = b.targets[0].library.ui.pages.公共.elements.获得奖励;
+    const out = m.applyChange(b, "g", { page: "公共", name: "奖励弹窗", was: "获得奖励", value: v });
+    assert.deepEqual(out[0].value.library.ui.pages.庭院.is, ["探索", "没 公共.奖励弹窗", "公共.奖励弹窗"]);
+    const gone = m.applyChange(b, "g", { page: "公共", was: "获得奖励", swap: null });
+    assert.deepEqual(gone[0].value.library.ui.pages.庭院.is, ["探索"]);
+    assert.deepEqual(m.isRef("庭院", "没 获得奖励"), { ref: "庭院.获得奖励", not: true });
+  });
 } finally { await server.close(); }
 console.log(failed ? `${failed} / ${ran} failed` : `${ran} passed`); process.exit(failed ? 1 : 0);
