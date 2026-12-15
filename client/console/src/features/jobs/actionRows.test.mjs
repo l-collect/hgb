@@ -26,6 +26,13 @@ assert.equal(rows[2].ms, 4000);
 rows = actionRows([ev("L198", wait), ev("L198~close~blank-upper.tap", "UNAVAILABLE：空白点附近识别到 1 处文字，不点击")]);
 assert.deepEqual(rows.map((r) => r.tone), ["warn", "warn"]);
 
+// A guarded wait looks at the same line again before its recovery: both looks are yellow.
+rows = actionRows([ev("L8", wait), ev("L8", wait), ev("L8~recover", "PRODUCED：认不出当前画面，试通用关闭")]);
+assert.deepEqual(rows.map((r) => r.tone), ["warn", "warn", "warn"]);
+// The same line passing on its second look: the first was only a timeout.
+rows = actionRows([ev("L8", wait), ev("L8", "VERIFIED：x")]);
+assert.deepEqual(rows.map((r) => r.tone), ["quiet", "ok"]);
+
 // Refusals that are not plain timeouts stay yellow.
 rows = actionRows([ev("L3", "UNAVAILABLE：前台不是目标应用"), ev("L4", "VERIFIED：x")]);
 assert.equal(rows[0].tone, "warn");
@@ -36,6 +43,7 @@ assert.equal(shortReason("等待 5000ms 后仍未确认任何声明的页面状�
   "5 秒没认出页面（到了：缺「阴阳寮」，缺「队伍预设」）");
 assert.equal(shortReason("画面持续变化（连续 2 帧），8267ms 内未确认任何声明的页面状态（ok：图realm-training 0.39<0.8；ok：缺「庭院」（读到3处文字））"),
   "画面一直在动，8.3 秒没认出页面（图realm-training 0.39<0.8；缺「庭院」）");
+assert.equal(shortReason("等待 1000ms 后仍未确认任何声明的页面状态（到了：缺「阴阳寮」（读到2处文字）；inter"), "1 秒没认出页面（到了：缺「阴阳寮」）");
 assert.equal(shortReason("等待 1500ms 后仍未确认任何声明的页面状态"), "1.5 秒没认出页面");
 assert.equal(shortReason("空白点附近识别到 1 处文字，不点击"), "空白点附近识别到 1 处文字，不点击");
 console.log("actionRows: ok");

@@ -48,8 +48,15 @@ export function actionRows(events: JobEvent[]): Row[] {
     if (isRecovery(event)) { rows.push({ kind: "event", event, tone: "warn" }); continue; }
     if (!isMiss(event)) { rows.push({ kind: "event", event, tone: "ok" }); continue; }
     // A miss is the start of trouble when the next action is a recovery or a closer; otherwise a timeout let the script on.
-    const next = events.slice(i + 1).find((e) => e.kind === "action");
-    const recovered = next !== undefined && (isRecovery(next) || isProbe(next));
+    // The engine may look again at the same line first (a guarded wait's second look), so read on through the same
+    // line's misses until it passes, the script moves on, or a recovery starts.
+    const base = event.action.split("~")[0];
+    let recovered = false;
+    for (const e of events.slice(i + 1)) {
+      if (e.kind !== "action") continue;
+      if (isRecovery(e) || isProbe(e)) { recovered = true; break; }
+      if (e.action !== base || !isMiss(e)) break;
+    }
     rows.push({ kind: "event", event, tone: !recovered && TIMEOUT.test(event.detail) ? "quiet" : "warn" });
   }
   return rows;
@@ -67,7 +74,7 @@ export function shortReason(reason: string): string {
   if (!rest) return head;
   // The device cuts a long reason short, so the last part may have lost its end; popups (interruption:…) are checked
   // on every look and say nothing about this one.
-  const parts = splitTop(rest.replace(/）$/, "")).filter((part) => !part.startsWith("interruption:") && part.trim())
+  const parts = splitTop(rest.replace(/）$/, "")).filter((part) => part.trim() && !part.startsWith("interruption:") && !"interruption:".startsWith(part))
     .map((part) => part.replace(/（读到\d+处文字）/g, "").replace(/^ok：/, ""));
   return parts.length ? `${head}（${parts.join("；")}）` : head;
 }
