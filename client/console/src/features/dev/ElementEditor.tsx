@@ -64,13 +64,13 @@ export function ElementEditor() {
   const pool = useSampleList(game);
   const inPage = useMemo(() => {
     const all = pool.list ?? []; const is = pageIs(body, game, page);
-    const named = all.filter((x) => x.name.includes(page) || x.id === startSample);
+    const named = all.filter((x) => x.name.split("·")[0].trim() === page || x.id === startSample);
     const tells = is.map((n) => saved[n]).filter((e): e is Elem => !!e && str(e.text) !== undefined);
     // A page told by words: the pictures where all of them were read.
     const told = tells.length && tells.length === is.length ? all.filter((x) => tells.every((e) => { const roi = searchBox(placedOf(e), [x.width, x.height]); return x.texts.some((t) => t.text.includes(str(e.text)!) && overlap(t.box, roi)); })) : [];
     const some = Array.from(new Set([...named, ...told]));
-    // 公共 and the like are on any screen; a page with its own look waits for a picture of it.
-    return some.length || is.length ? some : all;
+    // 公共 is on any screen; any other page waits for a picture of its own (缺样本), never borrows another page's.
+    return some.length || page !== "公共" ? some : all;
   }, [pool.list, body, game, page, saved, startSample]);
   const shapes = useMemo(() => shapesOf(inPage), [inPage]);
   const [shapeId, setShapeId] = useState<string | null>(null);
@@ -348,7 +348,7 @@ export function ElementEditor() {
     return st.includes("miss") ? st.some((x) => x === "ok" || x === "multi") ? "miss" : "none" : st.includes("multi") && wayOf(items[n]) === "图" ? "multi" : "ok";
   };
   const raw = Object.keys(saved).map((n) => ({ n, e: saved[n], use: uses.get(`${page}.${n}`) ?? 0, st: stand(n), ch: !!drafts[`${page}.${n}`] }));
-  const groups: [string, (x: typeof raw[0]) => boolean][] = [["全部", () => true], ["要处理", (x) => x.st === "miss" || x.st === "multi"], ["没样本", (x) => x.st === "none"], ["没人用", (x) => !x.use]];
+  const groups: [string, (x: typeof raw[0]) => boolean][] = [["全部", () => true], ["要处理", (x) => x.st === "miss" || x.st === "multi"], ["缺样本", (x) => x.st === "none"], ["没人用", (x) => !x.use]];
   const rank = { miss: 0, multi: 1, wait: 2, ok: 2, unknown: 3, none: 4 };
   // ---- the answer, and what to do about it
   const told = withShot.map((x) => ({ x, l: mine?.get(x.id) })).filter((o): o is { x: Shape; l: Look } => !!o.l);
@@ -467,7 +467,7 @@ export function ElementEditor() {
 
   // ---- pieces
   const segments = !back && <SegmentTabs label="界面库" items={[["pages", "页面"], ["elements", "元素"]]} value="elements" onChange={(v) => { if (v === "pages") void leaving(() => navigate("/dev/pages", { force: true })); }} />;
-  const WORD = { ok: "认到", miss: "认不到", multi: "认到多处", none: "没样本", wait: "…", unknown: "要手机看" };
+  const WORD = { ok: "认到", miss: "认不到", multi: "认到多处", none: "缺样本", wait: "…", unknown: "要手机看" };
   const box = cur && sample ? drag?.r && drag.mode !== "new" ? drag.r : boxOn(cur.e) : null;
   const grip = tier === "n" ? 44 : tier === "m" ? 36 : 24;
   const handles = box ? ([["nw", 0, 0], ["n", .5, 0], ["ne", 1, 0], ["w", 0, .5], ["e", 1, .5], ["sw", 0, 1], ["s", .5, 1], ["se", 1, 1]] as [string, number, number][]).filter(([h]) => h.length === 2 || box[2] * view.k > 70 && box[3] * view.k > 40) : [];
@@ -484,7 +484,7 @@ export function ElementEditor() {
       {drag?.mode === "new" && drag.r && <span className={s.drawing} style={css(drag.r)} />}
       {loupe && <span className={s.loupe} aria-hidden="true"><img src={dev.sampleImage(sample!.id)} alt="" draggable={false} style={{ width: size[0] * view.k * 2.4, height: size[1] * view.k * 2.4, left: 56 - drag!.at.x * view.k * 2.4, top: 56 - drag!.at.y * view.k * 2.4 }} /><i /><b /></span>}
     </div>
-    {!sample && <div className={s.noShot}><b>{pool.list === null ? "读取样本…" : pool.failed ? "样本没读到" : withShot.length ? `${shape.id} 没样本` : "这页没样本"}</b>{pool.list !== null && <button type="button" className={s.pillUp} onClick={() => pool.failed ? pool.reload() : void shoot()}>{pool.failed ? "再读一次" : "手机采一张"}</button>}</div>}
+    {!sample && <div className={s.noShot}><b>{pool.list === null ? "读取样本…" : pool.failed ? "样本没读到" : withShot.length ? `${shape.id} 缺样本` : "缺样本 · 这页还没有自己的截图"}</b>{pool.list !== null && <button type="button" className={s.pillUp} onClick={() => pool.failed ? pool.reload() : void shoot()}>{pool.failed ? "再读一次" : "手机采一张"}</button>}</div>}
   </div>;
   const strip = <div className={s.strip} role="group" aria-label="屏幕">{shapes.map((x) => {
     const l = cur ? mine?.get(x.id) : undefined; const st = !x.samples.length ? "none" : cur ? l?.st ?? "wait" : "idle"; const p = x.samples[0];

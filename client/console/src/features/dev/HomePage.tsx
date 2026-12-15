@@ -185,8 +185,8 @@ export function HomePage() {
               return <Link key={id} to={devPaths.snippet(id)} className={w.sideRow}><span className={w.mono}>{id}</span><span className={w.muted}>{snippetUse(id)}</span></Link>;
             }) : <div className={w.empty}>还没有片段</div>}
           </div>
-          <NameButton label={<><Icon name="plus" size={18} />片段</>} style={{ margin: 8 }} placeholder="片段编号（字母、数字、-）" onName={async (name) => {
-            const id = uniqueId(name, childIds(draft.body), "snippet");
+          <NameButton label={<><Icon name="plus" size={18} />片段</>} style={{ margin: 8 }} placeholder="片段名，如 关·游戏公告、导航·庭院到探索" onName={async (name) => {
+            const id = snippetIdOf(name, childIds(draft.body));
             const problem = await apply([{ op: "insert", path: "", field: "snippets", after: str(lib.at(-1)?.id) ?? null, value: { id, script: "" } }]);
             if (problem) say(problem); else navigate(devPaths.snippet(id));
           }} />
@@ -281,6 +281,14 @@ export function uses(body: Obj, task: TaskDef, id: string): boolean {
 }
 
 /** An id from [name] (letters and digits kept, [fallback] for a name without any) that none of [taken] has. */
+/** A snippet's id is its name (2026-12-15): Chinese, letters, digits and . _ · -, at most 40; anything else becomes "-". */
+export function snippetIdOf(name: string, taken: string[]): string {
+  const base = name.trim().replace(/[^\p{Script=Han}A-Za-z0-9._·-]+/gu, "-").replace(/^[-.]+|-+$/g, "").slice(0, 36) || "片段";
+  let id = base; let n = 2;
+  while (taken.includes(id)) id = `${base}-${n++}`;
+  return id;
+}
+
 export function uniqueId(name: string, taken: string[], fallback = "node"): string {
   const base = (/^[A-Za-z][A-Za-z0-9-]*$/.test(name) ? name : name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")) || fallback;
   let id = base; let n = 2;

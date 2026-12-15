@@ -126,7 +126,7 @@ export function PagesPage() {
       const unknownCols = table ? columns.filter((c) => table.rows.some((r) => typeof r.cells !== "string" && r.cells[c.id]?.unknown)) : [];
       return (
         <>
-          <div className={st.shot}>{current.shot ? <img src={dev.sampleImage(current.shot.id)} alt={`${current.name}的样本`} /> : <span><Icon name="image" size={28} />没样本</span>}</div>
+          <div className={st.shot}>{current.shot ? <img src={dev.sampleImage(current.shot.id)} alt={`${current.name}的样本`} /> : <span><Icon name="image" size={28} />缺样本</span>}</div>
           <div className={st.head}>
             <h2 className={st.title}>{current.name}</h2>
             {elementsIn(current.name) > 0 && <button type="button" className={w.btn} onClick={() => navigate(elementPath({ page: current.name }))}><Icon name="frame" size={18} />看元素</button>}
@@ -246,7 +246,7 @@ export function PagesPage() {
             <button key={x.id} type="button" className={st.item} aria-current={x.id === current?.id && editing !== "new" ? "true" : undefined}
               style={x.indent ? { marginLeft: 16 } : undefined} onClick={() => choose(x.id)}>
               {tab === "pages" ? <span className={st.thumb}>{x.shot ? <img src={dev.sampleThumb(x.shot.id)} onError={thumbFallback(x.shot.id)} alt="" loading="lazy" /> : <Icon name="map" size={24} />}</span> : <Tile icon={tab === "states" ? "eye" : "x"} hue={tab === "states" ? 5 : 2} />}
-              <span className={st.itemText}><b>{x.name}</b><span>{tab === "pages" && !x.shot ? <><Dot tone="none" />没样本 · </> : null}{x.sub}</span></span>{x.aside}
+              <span className={st.itemText}><b>{x.name}</b><span>{tab === "pages" && !x.shot ? <><Dot tone="none" />缺样本 · </> : null}{x.sub}</span></span>{x.aside}
             </button>
           ))}
           {!listItems.length && <div className={w.empty}>没有</div>}
