@@ -6,7 +6,7 @@ import { navigate, useQuery } from "../../router";
 import { elementPath } from "./element/path";
 import { Blank, Icon, IconButton, Skeleton, Tile } from "./kit";
 import { DriftGuide, parseDrift, type DriftFocus } from "./DriftGuide";
-import { dev, follow, type Sample, type Template } from "./api";
+import { dev, follow, thumbFallback, type Sample, type Template } from "./api";
 import { failure, useDev } from "./context";
 import { clock } from "./HomePage";
 import { isObj, nodeDigest, resources, target } from "./model";
@@ -170,7 +170,7 @@ function SamplesBody({ id, focus }: { id?: string; focus: DriftFocus | null }) {
       <div className={m.rows} data-kind={kind}>
         {kind === "samples" && (list?.length ? list.map((x) => (
           <button key={x.id} type="button" className={m.item} aria-current={x.id === sample?.id ? "true" : undefined} data-hit={lit.has(x.id) || undefined} onClick={() => open(x.id)}>
-            <img className={m.thumb} src={dev.sampleImage(x.id)} alt="" loading="lazy" decoding="async" />
+            <img className={m.thumb} src={dev.sampleThumb(x.id)} onError={thumbFallback(x.id)} alt="" loading="lazy" decoding="async" />
             <span className={m.grow}><b className={m.name}>{x.name}</b><span className={w.muted}>{clock(x.createdAt)} · {x.device || "手机"}</span></span>
           </button>)) : null)}
         {kind === "templates" && (templates.length ? templates.map((t) => (

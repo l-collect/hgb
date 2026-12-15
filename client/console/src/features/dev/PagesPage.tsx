@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiFailure } from "../../api/client";
 import { Pill, SegmentTabs } from "../../components/ui";
-import { dev, type Json, type Obj, type Sample } from "./api";
+import { dev, thumbFallback, type Json, type Obj, type Sample } from "./api";
 import { failure, useDev } from "./context";
 import { GameCard } from "./GamePage";
 import { elementPath } from "./element/path";
@@ -98,7 +98,7 @@ export function PagesPage() {
   const elementsIn = (page: string) => [...uiLib.elements.keys()].filter((n) => n.startsWith(`${page}.`)).length;
   const count = { pages: pages.length, interruptions: interruptions.length, states: stateList.length };
   const listItems: { id: string; name: string; aside?: React.ReactNode; indent?: boolean; sub?: string; shot?: Sample; tone?: StateTone }[] =
-    tab === "pages" ? pages.map((p) => ({ id: String(p.id), name: str(p.name) ?? String(p.id), aside: pagePill(analysis.byPage.get(String(p.id))), shot: samples.find((x) => expected(x.name, str(p.name) ?? String(p.id))),
+    tab === "pages" ? pages.map((p) => ({ id: String(p.id), name: str(p.name) ?? String(p.id), aside: pagePill(analysis.byPage.get(String(p.id))), shot: shotOf(samples, str(p.name) ?? String(p.id), String(p.id), table),
       sub: [`能去 ${new Set(routes.filter((r) => r.from === p.id).map((r) => r.to)).size} 页`, elementsIn(str(p.name) ?? String(p.id)) ? `${elementsIn(str(p.name) ?? String(p.id))} 个元素` : ""].filter(Boolean).join(" · ") }))
       : tab === "interruptions" ? interruptions.map((p) => ({ id: String(p.id), name: str(p.name) ?? String(p.id), sub: `最多关 ${typeof p.maximum === "number" ? p.maximum : 3} 次` }))
       : stateList.map((x) => ({ id: x.key, name: str(x.state.name) ?? str(x.state.id) ?? "", sub: x.where === "状态库" ? "状态库" : x.where, indent: !!str(x.state.base) }));
@@ -245,7 +245,7 @@ export function PagesPage() {
           {listItems.map((x) => (
             <button key={x.id} type="button" className={st.item} aria-current={x.id === current?.id && editing !== "new" ? "true" : undefined}
               style={x.indent ? { marginLeft: 16 } : undefined} onClick={() => choose(x.id)}>
-              {tab === "pages" ? <span className={st.thumb}>{x.shot ? <img src={dev.sampleImage(x.shot.id)} alt="" loading="lazy" /> : <Icon name="map" size={24} />}</span> : <Tile icon={tab === "states" ? "eye" : "x"} hue={tab === "states" ? 5 : 2} />}
+              {tab === "pages" ? <span className={st.thumb}>{x.shot ? <img src={dev.sampleThumb(x.shot.id)} onError={thumbFallback(x.shot.id)} alt="" loading="lazy" /> : <Icon name="map" size={24} />}</span> : <Tile icon={tab === "states" ? "eye" : "x"} hue={tab === "states" ? 5 : 2} />}
               <span className={st.itemText}><b>{x.name}</b><span>{tab === "pages" && !x.shot ? <><Dot tone="none" />没样本 · </> : null}{x.sub}</span></span>{x.aside}
             </button>
           ))}
@@ -268,8 +268,23 @@ function Ways({ state, known }: { state: Json | undefined; known: Obj[] }) {
     <span className={w.muted}>{word === "字" ? "文字" : word === "图" ? "图" : "取色"}</span></span>; })}</div>;
 }
 
-/** Whether a sample is named for [page] (its name contains the page's): what a page should be judged to be. */
-const expected = (sample: string, page: string) => !!page && sample.includes(page);
+/** The page a sample is named for: what comes before its first `·` (`庭院·菜单展开` is 庭院's). */
+const pageOfSample = (sample: string) => sample.split("·")[0].trim();
+/** Whether a sample is named for [page]: what a page should be judged to be (`结界` is not `结界突破·…`). */
+const expected = (sample: string, page: string) => !!page && pageOfSample(sample) === page;
+/** Sample names showing something over the page (a panel, a popup, a hint): not a picture of the page itself. */
+const OVER = /面板|弹窗|提示|挡住|确认|邀请/;
+/**
+ * The sample a page is pictured by, among those named for it: one judged as this page alone (when judged), else
+ * `页面·主画面`, else one with nothing over the page, else the newest.
+ */
+export function shotOf(samples: Sample[], page: string, pid: string, table: JudgeTable | null): Sample | undefined {
+  const mine = samples.filter((x) => expected(x.name, page));
+  const alone = (x: Sample) => { const r = table?.rows.find((y) => y.sample === x.id); if (!r || typeof r.cells === "string") return false;
+    const held = Object.entries(r.cells).filter(([, c]) => c.holds).map(([k]) => k); return held.length === 1 && held[0] === pid; };
+  return mine.find((x) => alone(x) && !OVER.test(x.name)) ?? mine.find(alone) ?? mine.find((x) => x.name.split("·")[1]?.trim() === "主画面")
+    ?? mine.find((x) => !OVER.test(x.name)) ?? mine[0];
+}
 
 interface Analysis { byPage: Map<string, { conflicts: number; misses: number; unknown: number }>; conflictRows: Map<string, string[]>; missRows: Map<string, string[]> }
 /** Per sample, the pages holding at the top priority (two or more is a conflict); per page, its conflicts, misses and unknowns. */
