@@ -13,6 +13,7 @@ import { canRerun, jobPlace, JobControls, rerun, useJob } from "./runs";
 import { lineOf } from "./stepLine";
 import { actionRows, isRecovery, shortReason, type Row } from "./actionRows";
 import { WaitBanner } from "../devices/AppPage";
+import { Cause } from "./Cause";
 import s from "./Jobs.module.css";
 
 type StepState = "done" | "stop" | "running" | "plain";
@@ -175,9 +176,18 @@ export function JobPage({ id }: { id: string }) {
           <div>
             <h2 id="why">{stopped ? `停在“${stopped.name}”：${label}` : label}</h2>
             <p>{job.detail || stopped?.summary || "设备没有说明原因。"}</p>
-            <NextSteps job={job} fix={developer ? <FixStep job={job} stop={stop} /> : null} />
+            {job.cause ? <>
+              <Cause job={job} />
+              {developer && stop && <div className={s.next}><FixStep job={job} stop={stop} /></div>}
+            </> : <NextSteps job={job} fix={developer ? <FixStep job={job} stop={stop} /> : null} />}
             {(job.state === "FAILED" || job.state === "UNKNOWN") && <StoppedOn id={job.id} version={version} />}
           </div>
+        </section>
+      )}
+      {job.state === "COMPLETED" && job.cause && (
+        <section aria-label="需要你调整" className={s.causeNote}>
+          <p className={s.causeAdvice}>{job.detail}</p>
+          <Cause job={job} />
         </section>
       )}
       {/* Without the events the reason may say less (where it stopped): a player is told, and can read them again. */}

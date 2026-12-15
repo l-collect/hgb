@@ -64,6 +64,8 @@ export interface Job {
   held?: boolean;
   /** Only while UNKNOWN and [held]: which check the phone waits on; sent back with /resolve so a stale one is refused. */
   check?: number | null;
+  /** Why it did not go well, by what helps (older servers: absent). */
+  cause?: JobCause | null;
 }
 export interface JobEvent { at: number; kind: string; step: string; stepName: string; action: string; detail: string; elapsedMs: number }
 export interface InterruptionChoice { id: string; name: string }
@@ -191,4 +193,10 @@ export interface Delivery { id: string; channelId?: string | null; channelName: 
 export interface JobTally { completed: number; failed: number; notRun: number; skipped: number; cancelled: number }
 export interface TaskTally { taskId: string; taskName: string; tally: JobTally }
 export interface ReasonCount { reason: string; count: number }
-export interface JobStats { from: number; to: number; total: JobTally; tasks: TaskTally[]; failed: ReasonCount[]; skipped: ReasonCount[] }
+export interface JobStats { from: number; to: number; total: JobTally; tasks: TaskTally[]; failed: ReasonCount[]; skipped: ReasonCount[]; causes?: CauseCount[] }
+/** The kind of reason a job stopped for; see the server's JobCauses. */
+export type CauseKind = "CONFIG" | "TEAM" | "RESOURCE" | "SCRIPT" | "DEVICE" | "GAME" | "RELEASE" | "QUEUE" | "UNKNOWN";
+/** Who acts on it: the user adjusts (USER), the script needs a fix (FIX), or nothing to do (WAIT). */
+export type CauseOwner = "USER" | "FIX" | "WAIT";
+export interface JobCause { kind: CauseKind; owner: CauseOwner; label: string; advice: string; byUser?: boolean }
+export interface CauseCount { kind: CauseKind; owner: CauseOwner; label: string; failed: number; notRun: number }

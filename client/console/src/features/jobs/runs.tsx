@@ -105,10 +105,15 @@ export function JobControls({ job, small }: { job: Job; small?: boolean }) {
 export const canRerun = (job: Job, accountExists: boolean) => !ACTIVE.has(job.state) && job.state !== "UNKNOWN" && !!job.accountId && accountExists;
 
 export type RunColumn = "place" | "account" | "source";
-/** Why a run ended badly or waits, in a few words, for a list: a failure's reason, what holds a queued one. */
+/**
+ * Why a run ended badly or waits, in a few words, for a list: a failure's reason after the kind of cause (脚本问题：…),
+ * what holds a queued one, and for a completed run only what the user has to change (阵容打不过：…).
+ */
 export function runNote(job: Job): string {
   if (waitReason(job)) return waitReason(job);
-  if ((job.state === "FAILED" || job.state === "UNKNOWN" || job.state === "SKIPPED") && job.detail) return job.detail;
+  const kind = job.cause ? `${job.cause.label}：` : "";
+  if ((job.state === "FAILED" || job.state === "UNKNOWN" || job.state === "SKIPPED") && job.detail) return kind + job.detail;
+  if (job.state === "COMPLETED" && job.cause) return kind + job.detail;
   return "";
 }
 /**
