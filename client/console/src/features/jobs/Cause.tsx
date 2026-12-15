@@ -45,6 +45,7 @@ export function Cause({ job }: { job: Job }) {
         <Pill tone={OWNER_TONE[cause.owner]}>{cause.label}</Pill>
         <span className={s.causeOwner}>{OWNER_TEXT[cause.owner]}{cause.byUser ? " · 你标的" : ""}</span>
         <span className={s.causeChange}>
+          不对？改成
           <TextSelect label="不是这个原因？改成" value={cause.kind as string} options={options} onChange={pick} />
         </span>
       </div>
