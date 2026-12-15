@@ -63,6 +63,14 @@ function useSamples(host: SpotHost) {
   return [list, setList] as const;
 }
 
+/** A page's own samples (named 「页面·…」), its 主画面 first. 公共 is on every screen: all of them. Never another page's. */
+export function ownSamples(samples: Sample[], page: string): Sample[] {
+  if (page === "公共") return samples;
+  const own = samples.filter((x) => x.name.split("·")[0].trim() === page);
+  return [...own.filter((x) => x.name.split("·")[1]?.trim() === "主画面"), ...own.filter((x) => x.name.split("·")[1]?.trim() !== "主画面")];
+}
+const MISSING = (what: string) => `缺样本 · 「${what}」还没有自己的截图，去素材采一张`;
+
 /** 文字条件: the line's region on a sample, the texts read there, and whether the quoted text is among them. */
 export function TextPanel({ line, text, region, whole, absent = false, host, onReplace, onClose }: { line: number; text: string;
   /** The line wants the text not there (`没 "字"@区域`): reading it is what fails. */
@@ -81,7 +89,8 @@ export function TextPanel({ line, text, region, whole, absent = false, host, onR
     if (chosen) return chosen;
     // A sample where the text is seen in the region, else anywhere, else the newest.
     const inRegion = (x: Sample) => !!ref && x.texts.some((t) => t.box.length === 4 && halfInside(t.box, searchBox(ref, [x.width, x.height])) && seen(t));
-    return samples.find(inRegion) ?? samples.find((x) => x.texts.some(seen)) ?? samples[0];
+    // Never a picture that shows neither: that one would only look like evidence.
+    return samples.find(inRegion) ?? samples.find((x) => x.texts.some(seen)) ?? null;
   }, [samples, pick, ref, text, whole]); // eslint-disable-line react-hooks/exhaustive-deps
   // Where the phone looks on this sample (the area placed by its layer and anchor, and a little around it).
   const px = sample && ref ? searchBox(ref, [sample.width, sample.height]) : null;
@@ -108,7 +117,7 @@ export function TextPanel({ line, text, region, whole, absent = false, host, onR
       <button type="button" className={s.x} aria-label="关闭" onClick={onClose}>{CLOSE}</button>
     </div>
     {samples === null ? <div className={s.empty}>读取样本…</div>
-      : !sample ? <div className={s.empty}>还没有样本 · 去素材采一张</div>
+      : !sample ? <div className={s.empty}>{samples.length ? `缺样本 · 没有一张样本读到「${text}」，可在上面换一张看` : "还没有样本 · 去素材采一张"}</div>
       : <>
         <div className={s.shot}>
           <img src={host.sampleSrc(sample.id)} alt={sample.name} />
@@ -145,7 +154,8 @@ export function PagePanel({ line, page, host, onClose }: { line: number; page: s
   const sample = useMemo(() => {
     if (!samples?.length) return null;
     const origin = info?.templates.map(host.templateSample).find((x) => !!x);
-    return samples.find((x) => x.id === origin) ?? samples[0];
+    const own = ownSamples(samples, page);
+    return own.find((x) => x.id === origin) ?? own[0] ?? null;
   }, [samples, info, host]);
   const judge = async () => {
     if (!sample) return;
@@ -169,7 +179,7 @@ export function PagePanel({ line, page, host, onClose }: { line: number; page: s
       <div className={s.pair}>
         <div className={s.thumb}>
           {sample ? <div className={s.shot}><img src={host.sampleSrc(sample.id)} alt={sample.name} /></div>
-            : <div className={s.empty}>{samples === null ? "读取样本…" : "还没有样本"}</div>}
+            : <div className={s.empty}>{samples === null ? "读取样本…" : samples.length ? MISSING(info.name ?? page) : "还没有样本"}</div>}
         </div>
         <div className={s.conds}>
           <span className={s.cap}>怎么认</span>
@@ -260,13 +270,14 @@ export function ElementPanel({ line, name, view, uses, host, onFrame, onClose }:
     <div className={s.head}><Sign tone="bad" /><b>没有「{name}」</b><span className={s.grow} /><button type="button" className={s.x} aria-label="关闭" onClick={onClose}>{CLOSE}</button></div>
     {onFrame && <div className={s.btns}><button type="button" className={`${s.btn} ${s.primary}`} onClick={() => onFrame(true)}><Icon name="frame" size={18} />框一个</button></div>}
   </div>;
-  // The sample it was cut from, or one that shows its page's name, else the newest; 换一张 goes on from there.
+  // Its page's own samples (公共: any); a page with none says so rather than showing another page's. 换一张 goes on from there.
   const page = name.split(".")[0];
-  const order = samples ? [...samples].sort((a, b) => Number(b.name.includes(page)) - Number(a.name.includes(page))) : [];
+  const order = samples ? ownSamples(samples, page) : [];
   const sample = order.length ? order[look % order.length] : null;
   const box = size ? placeBox(view.box, size) : null;
   return <div className={s.pop} role="dialog" aria-label={`第 ${line} 行的元素`} tabIndex={-1} onKeyDown={keys}>
     <div className={s.pair}>
+      {!sample && samples !== null && <div className={`${s.empty} ${s.elementShot}`}>{MISSING(page)}</div>}
       {sample && <div className={`${s.shot} ${s.elementShot}`}><img src={host.sampleSrc(sample.id)} alt={sample.name} onLoad={(e) => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />
         {box && size && <span className={s.elementBox} style={pct(box, size[0], size[1])} />}</div>}
       <div className={s.elementText}>
