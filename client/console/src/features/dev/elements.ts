@@ -55,6 +55,11 @@ export const libraryPages = (body: Obj, game: string): string[] => Object.keys(p
 export const pageElements = (body: Obj, game: string, page: string): Record<string, Elem> => elementsOf(pagesOf(uiOf(body, game))[page]);
 export const elementAt = (body: Obj, game: string, name: string): Elem | undefined => { const [p, e] = name.split("."); return pageElements(body, game, p)[e]; };
 /** What tells page [page] (`is`), for choosing the pictures that show it. */
+/** An `is` entry of [page]: `探索` (this page's), `公共.获得奖励` (another's), `没 …` (must be absent). */
+export const isRef = (page: string, entry: string): { ref: string; not: boolean } => {
+  const not = /^没[ \u3000]/.test(entry); const name = (not ? entry.slice(1) : entry).trim();
+  return { ref: name.includes(".") ? name : `${page}.${name}`, not };
+};
 export const pageIs = (body: Obj, game: string, page: string): string[] => arr(pagesOf(uiOf(body, game))[page]?.is).map(String);
 
 /** Why an element cannot be called [name] ([was]: its name now); null when it can. Pages, elements and areas share one set of names. */
@@ -191,7 +196,22 @@ export function applyChange(body: Obj, game: string, c: Change): { path: string;
   const next: Obj = { ...page, elements: Object.fromEntries(entries) };
   // A page is told by its own elements: the new name there, or nothing (one of another page cannot tell it).
   if (c.was !== null && (gone || to)) next.is = Array.from(new Set(arr(page.is).flatMap((x) => x !== c.was ? [x] : gone ? c.swap?.startsWith(`${c.page}.`) && isObj(old[c.swap.slice(c.page.length + 1)]) && !isRare(old[c.swap.slice(c.page.length + 1)] as Obj) ? [c.swap.slice(c.page.length + 1)] : [] : [c.name])));
-  const out: { path: string; was: Obj; value: Obj }[] = [{ path: `targets:${game}`, was: now, value: { ...now, library: { ...library, ui: { ...ui, pages: { ...pages, [c.page]: next } } } } }];
+  // `is` entries naming it from elsewhere (`公共.获得奖励`, `没 公共.获得奖励`, or `没 获得奖励` on its own page) follow too.
+  const allPages: Obj = { ...pages, [c.page]: next };
+  if (c.was !== null && (gone || to)) {
+    const from = `${c.page}.${c.was}`;
+    for (const [pn, pv] of Object.entries(allPages)) {
+      if (!isObj(pv) || !arr(pv.is).length) continue;
+      const is = arr(pv.is).map(String).flatMap((x) => {
+        const { ref, not } = isRef(pn, x);
+        if (ref !== from || (!not && !x.includes("."))) return [x];
+        if (!to) return [];
+        return [(not ? "没 " : "") + (to.startsWith(`${pn}.`) ? to.slice(pn.length + 1) : to)];
+      });
+      if (is.join("\n") !== arr(pv.is).map(String).join("\n")) allPages[pn] = { ...pv, is };
+    }
+  }
+  const out: { path: string; was: Obj; value: Obj }[] = [{ path: `targets:${game}`, was: now, value: { ...now, library: { ...library, ui: { ...ui, pages: allPages } } } }];
   if (c.was === null || !to) return out;
   const from = `${c.page}.${c.was}`;
   for (const t of objs(body.tasks)) {
