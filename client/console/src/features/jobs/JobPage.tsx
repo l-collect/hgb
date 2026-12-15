@@ -11,6 +11,7 @@ import { NotFound } from "../ConsolePage";
 import { PRO_REDEEM } from "../../components/Pro";
 import { canRerun, jobPlace, JobControls, rerun, useJob } from "./runs";
 import { lineOf } from "./stepLine";
+import { actionRows, isRecovery, shortReason, type Row } from "./actionRows";
 import { WaitBanner } from "../devices/AppPage";
 import s from "./Jobs.module.css";
 
@@ -208,16 +209,7 @@ export function JobPage({ id }: { id: string }) {
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={s.chevron}><path d={shown ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
                   </button>
                   {shown && (
-                    <ul className={s.actionsList}>
-                      {step.events.map((event, j) => (
-                        <li key={j} className={event.kind === "action" ? undefined : s.factLine}>
-                          <span className={s.at}>{clock(event.at)}</span>
-                          <span className={s.what}>{event.kind === "action" ? event.action : eventKind(event.kind)}</span>
-                          <span className={event.kind === "action" && /^(UNAVAILABLE|INTERRUPTED)/.test(event.detail) ? s.resultWarn : s.resultText}>{eventDetail(event)}</span>
-                          <span className={s.at}>{event.elapsedMs ? shortDuration(event.elapsedMs) : ""}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    <ActionLines events={step.events} />
                   )}
                 </li>
               );
@@ -226,6 +218,61 @@ export function JobPage({ id }: { id: string }) {
         )}
       </section>}
     </>
+  );
+}
+
+const TONE_CLASS = { ok: s.resultText, quiet: s.resultQuiet, warn: s.resultWarn, fact: s.resultText } as const;
+/** One action or fact as the log line reads: refusals made short (the device's whole wording on hover). */
+function lineText(event: JobEvent, tone: Row["tone"], probe: boolean): string {
+  if (event.kind !== "action") return eventDetail(event);
+  const [result, ...rest] = event.detail.split("：");
+  const reason = shortReason(rest.join("："));
+  if (probe && tone === "quiet") return `不是这种${reason ? `：${reason}` : ""}`;
+  if (tone === "quiet") return `没等到，接着走${reason ? `：${reason}` : ""}`;
+  if (isRecovery(event) && result === "PRODUCED") return `自救${reason ? `：${reason}` : ""}`;
+  return eventDetail({ ...event, detail: [result, reason].filter(Boolean).join("：") });
+}
+function EventLine({ event, tone, probe = false }: { event: JobEvent; tone: Row["tone"]; probe?: boolean }) {
+  const text = lineText(event, tone, probe);
+  return (
+    <li className={event.kind === "action" ? (tone === "quiet" ? s.quietLine : undefined) : s.factLine}>
+      <span className={s.at}>{clock(event.at)}</span>
+      <span className={s.what}>{event.kind === "action" ? event.action : eventKind(event.kind)}</span>
+      <span className={TONE_CLASS[tone]} title={event.kind === "action" && text !== eventDetail(event) ? eventDetail(event) : undefined}>{text}</span>
+      <span className={s.at}>{event.elapsedMs ? shortDuration(event.elapsedMs) : ""}</span>
+    </li>
+  );
+}
+/**
+ * A step's log: timeouts that the script simply went on from in grey, what cost time in yellow (the look that set off a
+ * recovery, and the recovery), and a run of closers tried one by one as a single line that opens to show each.
+ */
+export function ActionLines({ events }: { events: JobEvent[] }) {
+  const [opened, setOpened] = useState<Set<number>>(new Set());
+  const rows = actionRows(events);
+  return (
+    <ul className={s.actionsList}>
+      {rows.map((row, i) => {
+        if (row.kind === "event") return <EventLine key={i} event={row.event} tone={row.tone} />;
+        const shown = opened.has(i);
+        const first = row.events[0];
+        return [
+          <li key={i}>
+            <span className={s.at}>{clock(first.at)}</span>
+            <span className={s.what}>
+              {first.action.replace(/~(close|fb)~.*$/, "~$1")}
+              <button type="button" className={s.probeToggle} aria-expanded={shown}
+                onClick={() => setOpened((prev) => { const next = new Set(prev); if (shown) next.delete(i); else next.add(i); return next; })}>
+                {shown ? "收起" : "展开"} {row.events.length} 行
+              </button>
+            </span>
+            <span className={TONE_CLASS[row.tone]}>{row.tone === "warn" ? `没认出画面，逐个试了 ${row.tried} 种关闭/兜底` : `试了 ${row.tried} 种关闭/兜底`}</span>
+            <span className={s.at}>{row.ms ? shortDuration(row.ms) : ""}</span>
+          </li>,
+          ...(shown ? row.events.map((event, j) => <EventLine key={`${i}.${j}`} event={event} tone={/^(UNAVAILABLE|INTERRUPTED)/.test(event.detail) ? "quiet" : "ok"} probe />) : []),
+        ];
+      })}
+    </ul>
   );
 }
 
