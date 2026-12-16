@@ -14,7 +14,7 @@ import { GameAccountsPage } from "./accounts/GameAccountsPage";
 import { PlanDetailPage, PlanTaskConfigPage } from "./accounts/Plans";
 import { AppPage } from "./devices/AppPage";
 import { DevicePage } from "./devices/DevicePage";
-import { DevicesPage } from "./devices/DevicesPage";
+import { TodayPage } from "./today/TodayPage";
 import { JobPage } from "./jobs/JobPage";
 import { LibraryPage, TaskDetailPage, TaskStepDetailPage } from "./library/LibraryPage";
 import { MeAccountPage, MePage } from "./me/MePage";
@@ -38,6 +38,8 @@ export function ConsolePage({ account, admin, signedOut }: { account: Account; a
   }, [loaded, slow]);
   const path = usePath();
   const wide = useWide();
+  // 设备与战报 became 今天: an old link or bookmark lands there, with its filters.
+  useEffect(() => { if (path === "/devices") navigate(paths.today + location.search, { replace: true }); }, [path]);
   const [section, page, full] = (wide && deskRoute(path)) || [...route(path), false] as const;
   const [linkFailed] = useState(() => {
     const failed = new URLSearchParams(location.search).get("error") === "github";
@@ -83,16 +85,16 @@ function deskRoute(path: string): readonly [Section, ReactNode, boolean] | null 
   if (path === paths.tasks || path === "/library") return ["tasks", <TasksDesk />, true];
   if ((p = match("/tasks/:gameId/:taskId", path))) return ["tasks", <TasksDesk gameId={p.gameId} taskId={p.taskId} />, true];
   // A plan opens in a drawer over 账号与计划, and its task settings push into the same drawer.
-  if (path === paths.accounts) return ["accounts", <GameAccountsPage />, true];
-  const plan = (accountId: string, editor: ReactNode) => ["accounts", <GameAccountsPage accountId={accountId} drawer={editor} />, true] as const;
+  if (path === paths.accounts) return ["plans", <GameAccountsPage />, true];
+  const plan = (accountId: string, editor: ReactNode) => ["plans", <GameAccountsPage accountId={accountId} drawer={editor} />, true] as const;
   if ((p = match("/accounts/:id/plans/new", path))) return plan(p.id, <PlanDetailPage key={`${p.id}:new`} accountId={p.id} drawer />);
   if ((p = match("/accounts/:id/presets/:presetId", path))) return plan(p.id, <PlanDetailPage key={`${p.id}:preset:${p.presetId}`} accountId={p.id} presetId={p.presetId} drawer />);
   if ((p = match("/accounts/:id/plans/:planId/tasks/:taskId", path))) {
     return plan(p.id, <PlanTaskConfigPage key={`${p.id}:${p.planId}:${p.taskId}`} accountId={p.id} planId={p.planId} taskId={p.taskId} drawer />);
   }
   if ((p = match("/accounts/:id/plans/:planId", path))) return plan(p.id, <PlanDetailPage key={`${p.id}:${p.planId}`} accountId={p.id} planId={p.planId} drawer />);
-  // The runs table and its detail beside it.
-  if (path === paths.devices) return ["devices", <DevicesPage />, true];
+  // 今天: what needs a hand, what runs and comes next, and the runs table with its detail beside it.
+  if (path === paths.today) return ["today", <TodayPage />, true];
   // 我的 and 会员与账号 are groups of one settings page, at the full width the other sections use (so the top bar
   // stays put when switching to it, and no side of the window is left empty).
   if (path === paths.me || path === paths.meAccount) return ["me", <MeDesk />, true];
@@ -104,25 +106,25 @@ function route(path: string): [Section, ReactNode] {
   if (path === paths.tasks || path === "/library") return ["tasks", <LibraryPage />];
   if ((p = match("/tasks/:gameId/:taskId", path))) return ["tasks", <TaskDetailPage key={`${p.gameId}:${p.taskId}`} gameId={p.gameId} taskId={p.taskId} />];
   if ((p = match("/tasks/:gameId/:taskId/steps/:stepId", path))) return ["tasks", <TaskStepDetailPage key={`${p.gameId}:${p.taskId}:${p.stepId}`} gameId={p.gameId} taskId={p.taskId} stepId={p.stepId} />];
-  if (path === paths.devices) return ["devices", <DevicesPage />];
-  if ((p = match("/devices/:id", path))) return ["devices", <DevicePage key={p.id} id={p.id} />];
-  if ((p = match("/devices/:id/apps/:key", path))) return ["devices", <AppPage key={p.id + p.key} deviceId={p.id} appKey={p.key} />];
-  if (path === paths.accounts) return ["accounts", <GameAccountsPage />];
-  if ((p = match("/accounts/:id", path))) return ["accounts", <AccountDetailPage key={p.id} id={p.id} tab="settings" />];
-  if ((p = match("/accounts/:id/plans/new", path))) return ["accounts", <PlanDetailPage key={`${p.id}:new`} accountId={p.id} />];
-  if ((p = match("/accounts/:id/plans/:planId", path))) return ["accounts", <PlanDetailPage key={`${p.id}:${p.planId}`} accountId={p.id} planId={p.planId} />];
-  if ((p = match("/accounts/:id/presets/:presetId", path))) return ["accounts", <PlanDetailPage key={`${p.id}:preset:${p.presetId}`} accountId={p.id} presetId={p.presetId} />];
+  if (path === paths.today) return ["today", <TodayPage />];
+  if ((p = match("/devices/:id", path))) return ["today", <DevicePage key={p.id} id={p.id} />];
+  if ((p = match("/devices/:id/apps/:key", path))) return ["today", <AppPage key={p.id + p.key} deviceId={p.id} appKey={p.key} />];
+  if (path === paths.accounts) return ["plans", <GameAccountsPage />];
+  if ((p = match("/accounts/:id", path))) return ["plans", <AccountDetailPage key={p.id} id={p.id} tab="settings" />];
+  if ((p = match("/accounts/:id/plans/new", path))) return ["plans", <PlanDetailPage key={`${p.id}:new`} accountId={p.id} />];
+  if ((p = match("/accounts/:id/plans/:planId", path))) return ["plans", <PlanDetailPage key={`${p.id}:${p.planId}`} accountId={p.id} planId={p.planId} />];
+  if ((p = match("/accounts/:id/presets/:presetId", path))) return ["plans", <PlanDetailPage key={`${p.id}:preset:${p.presetId}`} accountId={p.id} presetId={p.presetId} />];
   if ((p = match("/accounts/:id/plans/:planId/tasks/:taskId", path))) {
-    return ["accounts", <PlanTaskConfigPage key={`${p.id}:${p.planId}:${p.taskId}`} accountId={p.id} planId={p.planId} taskId={p.taskId} />];
+    return ["plans", <PlanTaskConfigPage key={`${p.id}:${p.planId}:${p.taskId}`} accountId={p.id} planId={p.planId} taskId={p.taskId} />];
   }
-  if ((p = match("/accounts/:id/plans", path))) return ["accounts", <AccountDetailPage key={p.id} id={p.id} tab="plans" />];
-  if ((p = match("/accounts/:id/runs", path))) return ["accounts", <AccountDetailPage key={p.id} id={p.id} tab="runs" />];
-  if ((p = match("/jobs/:id", path))) return ["devices", <JobPage key={p.id} id={p.id} />];
-  if (path === paths.notices) return ["devices", <NoticesPage />];
+  if ((p = match("/accounts/:id/plans", path))) return ["plans", <AccountDetailPage key={p.id} id={p.id} tab="plans" />];
+  if ((p = match("/accounts/:id/runs", path))) return ["plans", <AccountDetailPage key={p.id} id={p.id} tab="runs" />];
+  if ((p = match("/jobs/:id", path))) return ["today", <JobPage key={p.id} id={p.id} />];
+  if (path === paths.notices) return ["me", <NoticesPage />];
   if (path === paths.me) return ["me", <MePage />];
   if (path === paths.meAccount) return ["me", <MeAccountPage />];
   if (path === paths.dev || path.startsWith(`${paths.dev}/`)) return ["dev", <DevWorkbench />];
-  return ["tasks", <NotFound text="没有这个页面" back={paths.tasks} backText="回到任务" />];
+  return ["today", <NotFound text="没有这个页面" back={paths.today} backText="回到今天" />];
 }
 
 export function NotFound({ text, back = paths.devices, backText = "返回" }: { text: string; back?: string; backText?: string }) {

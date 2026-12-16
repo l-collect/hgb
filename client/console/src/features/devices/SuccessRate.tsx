@@ -37,7 +37,6 @@ export function SuccessRate() {
   if (!stats) return null;
   const { total } = stats;
   const rate = successRate(total);
-  const ran = total.completed + total.failed;
   const notRan = total.skipped + total.notRun;
   const tasks = stats.tasks.filter((t) => t.tally.completed + t.tally.failed > 0);
   return (
@@ -49,9 +48,8 @@ export function SuccessRate() {
       <div className={s.head}>
         <b className={`${s.big} ${rate === null ? "" : rate >= GOOD ? s.ok : s.bad}`}>{rate === null ? "—" : percent(rate)}</b>
         <span className={s.sub}>
-          真正执行 {ran} 次：成功 {total.completed}，失败 {total.failed}
-          {notRan > 0 && `；另有 ${notRan} 次没执行（跳过 ${total.skipped}${total.notRun ? `，没开跑 ${total.notRun}` : ""}），不算进成功率`}
-          {"。自动重试只算一次。"}
+          成功 {total.completed} · 失败 {total.failed}
+          {notRan > 0 && ` · 没执行 ${notRan}（不计）`}
         </span>
       </div>
       {tasks.length > 0 && (

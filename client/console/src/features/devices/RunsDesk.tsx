@@ -36,7 +36,7 @@ const COLUMNS: [Column, string][] = [["task", "任务"], ["account", "账号"], 
  * 战报 on a wide window (网页桌面 · 设备与战报): a table sorted by any column, filtered by state, time and account. From
  * 1440 (DESK) a row opens beside the table (its address keeps ?job=); narrower it opens the run's own page.
  */
-export function RunsDesk() {
+export function RunsDesk({ accountId: followed }: { accountId?: string } = {}) {
   const { data } = useConsole();
   const desk = useDesk();
   const query = useQuery();
@@ -50,7 +50,9 @@ export function RunsDesk() {
     if (askedFilter && askedFilter in RUN_FILTERS) setFilter(askedFilter);
     if (askedSpan === "today" || askedSpan === "week") setSpan(askedSpan);
   }, [askedFilter, askedSpan]);
-  const [accountId, setAccountId] = useState("");
+  // On 今天 the account comes from the top bar ([followed]); elsewhere the table has its own picker.
+  const [ownAccount, setAccountId] = useState("");
+  const accountId = followed ?? ownAccount;
   const [sort, setSort] = useState<[Column, 1 | -1] | null>(null);
   const since = span === "today" ? startOfToday() : span === "week" ? startOfToday() - 6 * DAY : 0;
   // Read from the server a page at a time, by state, account and since when; sorting is of what has been read.
@@ -87,11 +89,11 @@ export function RunsDesk() {
   const table = (
     <section className={d.stack} aria-labelledby="runs">
       <div className={d.toolbar}>
-        <h2 id="runs">战报</h2>
+        <h2 id="runs">全部战报</h2>
         <SegmentTabs label="按状态筛选" value={filter} onChange={setFilter}
           items={[["all", "全部"], ["active", "运行中"], ["waiting", "排队"], ["done", "完成"], ["bad", "异常"]]} />
         <TextSelect label="时间" value={span} onChange={setSpan} options={[["today", "今天"], ["week", "近 7 天"], ["all", "全部时间"]]} />
-        {accounts.length > 1 && <TextSelect label="账号" value={accountId} onChange={setAccountId} options={[["", "全部账号"], ...accounts.map((a): [string, string] => [a.id, a.name])]} />}
+        {followed === undefined && accounts.length > 1 && <TextSelect label="账号" value={accountId} onChange={setAccountId} options={[["", "全部账号"], ...accounts.map((a): [string, string] => [a.id, a.name])]} />}
       </div>
       <Card flush className={d.table} role="table" aria-label="战报">
         <div role="row" className={join(d.trow, d.thead, s.cols)}>

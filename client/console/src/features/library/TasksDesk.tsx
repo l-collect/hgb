@@ -3,9 +3,10 @@ import { api, enc } from "../../api/client";
 import type { Device, App, Game, GameAccount, GameTask, Plan } from "../../api/types";
 import { RunningHero } from "../../components/Hero";
 import { Button, ButtonLink, Card, CardHead, Empty, LiveSwitch, PageHeader, Pill, Row, Segments, SegmentTabs, TextSelect, join, ui, Tag, CategoryTile } from "../../components/ui";
-import { accountLabel, clockText, jobStatus, shortTime } from "../../format";
+import { clockText, jobStatus, shortTime } from "../../format";
 import { leave, Link, navigate, paths, useQuery } from "../../router";
 import { useConsole } from "../../state/context";
+import { setCurrentAccount, useOneAccount } from "../../state/currentAccount";
 import { useDesk } from "../../shell/useWidth";
 import { saveOf } from "../accounts/Plans";
 import { SettingsForm, summarizeWebTaskConfig, TaskStepsList, resolveTaskDefaults } from "../accounts/Settings";
@@ -27,12 +28,14 @@ type Place = { value: string; label: string; device: Device; app: App };
 export function TasksDesk({ gameId, taskId }: { gameId?: string; taskId?: string }) {
   const { data } = useConsole();
   const desk = useDesk();
+  // ?account= (a link from a run or a plan) shows that account and makes it the one the console looks at.
   const queryAccount = useQuery().get("account") ?? "";
+  useEffect(() => { if (queryAccount && data.accounts.some((a) => a.id === queryAccount)) setCurrentAccount(queryAccount); }, [queryAccount]); // eslint-disable-line react-hooks/exhaustive-deps
   const [chosenGame, setChosenGame] = useState(gameId ?? data.games[0]?.id ?? "");
   const game = data.games.find((item) => item.id === (gameId ?? chosenGame)) ?? data.games[0];
   const accounts = game ? data.accounts.filter((account) => account.gameId === game.id) : [];
-  const [accountId, setAccountId] = useState(queryAccount);
-  const account = accounts.find((a) => a.id === accountId) ?? accounts[0];
+  const followed = useOneAccount(accounts).account;
+  const account = accounts.find((a) => a.id === queryAccount) ?? followed;
   const [where, setWhere] = useState("");
   const places: Place[] = game ? data.devices.filter((dev) => dev.online).flatMap((dev) => dev.apps.filter((app) => app.gameId === game.id)
     .map((app) => ({ value: JSON.stringify([dev.id, app.key]), label: dev.apps.length > 1 ? `${dev.name} · ${app.name}` : dev.name, device: dev, app }))) : [];
@@ -43,25 +46,19 @@ export function TasksDesk({ gameId, taskId }: { gameId?: string; taskId?: string
   if (!game) {
     return (
       <>
-        <PageHeader title="任务与日常" />
+        <PageHeader title="任务" />
         {data.devices.length === 0 ? <InstallAppCard /> : <Card><Empty>连上设备后同步任务</Empty></Card>}
       </>
     );
   }
   const task = taskId ? game.tasks.find((item) => item.taskId === taskId) : game.tasks[0];
-  // Another account shows its own settings: unsaved edits are asked about first.
-  const pickAccount = (next: string) => leave(() => {
-    setAccountId(next); run.clear();
-    if (task) navigate(paths.taskDetail(game.id, task.taskId, next), { replace: true, force: true });
-  });
   const runTask = (target: GameTask) => {
     if (!account) { navigate(paths.accounts); return; }
     return run.run(target, account.id, place ? { deviceId: place.device.id, appKey: place.app.key } : null);
   };
-  const accountOptions = accounts.map((a): [string, string] => [a.id, accountLabel(a)]);
   const placeOptions: [string, string][] = [["", "自动分配"], ...places.map((p): [string, string] => [p.value, p.label])];
+  // The account is the top bar's; here only which device runs it.
   const pickers = accounts.length > 0 ? {
-    account: <TextSelect label="账号" value={account?.id ?? ""} onChange={pickAccount} options={accountOptions} />,
     place: <TextSelect label="设备" value={place ? where : ""} onChange={(next) => { setWhere(next); run.clear(); }} options={placeOptions} />,
   } : null;
   // Two columns (1024–1439): 在哪跑 sits in the title row, where it is seen before ▶; with three it heads the right column.
@@ -70,8 +67,8 @@ export function TasksDesk({ gameId, taskId }: { gameId?: string; taskId?: string
 
   return (
     <>
-      <PageHeader title="任务与日常" aside={!desk && pickers ? (
-        <span className={s.pickers} aria-label="在哪跑"><span className={ui.tiny}>账号</span>{pickers.account}<span className={ui.tiny}>设备</span>{pickers.place}</span>
+      <PageHeader title="任务" aside={!desk && pickers ? (
+        <span className={s.pickers} aria-label="在哪跑"><span className={ui.tiny}>在哪跑</span>{pickers.place}</span>
       ) : undefined} />
       {data.games.length > 1 && <Segments label="游戏" value={game.id} onChange={(id) => leave(() => { setChosenGame(id); run.clear(); navigate(paths.tasks, { force: true }); })} items={data.games.map((item) => [item.id, item.name])} />}
       {data.devices.length === 0 ? <InstallAppCard /> : <RunningHero gameId={game.id} />}
@@ -193,7 +190,7 @@ function TaskPane({ game, task, account, note, runBusy, onRun, locked }: {
 
 /** The right column: 在哪跑, this task's latest runs for the account, and the plans that include it. */
 function TaskContext({ game, task, account, plans, pickers, lock }: {
-  game: Game; task: GameTask; account?: GameAccount; plans: Plan[]; pickers: { account: ReactNode; place: ReactNode } | null;
+  game: Game; task: GameTask; account?: GameAccount; plans: Plan[]; pickers: { place: ReactNode } | null;
   /** The 单行锁 when running here needs an account switch the free tier does not allow. */
   lock?: ReactNode;
 }) {
@@ -205,7 +202,7 @@ function TaskContext({ game, task, account, plans, pickers, lock }: {
       {pickers && (
         <Card flush as="section" aria-label="在哪跑">
           <CardHead soft title="在哪跑" />
-          <Row><span style={{ flex: 1 }}>账号</span>{pickers.account}</Row>
+          <Row><span style={{ flex: 1 }}>账号</span><span className={ui.tiny}>{account?.name ?? "—"}（顶栏切换）</span></Row>
           <Row><span style={{ flex: 1 }}>设备</span>{pickers.place}</Row>
           {lock}
         </Card>

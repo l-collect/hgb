@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { api, enc } from "../../api/client";
 import type { CloudTask, ConfigView, Device, Game, GameAccount, GameTask, Job } from "../../api/types";
 import { Breadcrumb, Button, ButtonLink, Card, CardHead, Empty, PageHeader, Pill, Row, Segments, SegmentTabs, TextSelect, ui, Tag, CategoryTile } from "../../components/ui";
-import { accountLabel, actionKind, ACTIVE, JOB_STATES, jobStatus, type Tone } from "../../format";
-import { leave, Link, navigate, paths, useQuery } from "../../router";
+import { actionKind, ACTIVE, JOB_STATES, jobStatus, type Tone } from "../../format";
+import { Link, navigate, paths, useQuery } from "../../router";
 import { useConsole } from "../../state/context";
+import { setCurrentAccount, useOneAccount } from "../../state/currentAccount";
 import { NotFound } from "../ConsolePage";
 import { formatSettingValue, resolveTaskDefaults, SettingsForm, stepWillRun, summarizeWebTaskConfig, TaskStepsList } from "../accounts/Settings";
 import { Note, useRunNow, useSwitchLocked } from "../jobs/runs";
@@ -106,8 +107,8 @@ export function LibraryPage() {
   const [chosen, setChosen] = useState(data.games[0]?.id ?? "");
   const game = data.games.find((item) => item.id === chosen) ?? data.games[0];
   const gameAccounts = game ? data.accounts.filter((account) => account.gameId === game.id) : [];
-  const [chosenAccountId, setChosenAccountId] = useState(gameAccounts[0]?.id ?? "");
-  const activeAccount = gameAccounts.find((a) => a.id === chosenAccountId) ?? gameAccounts[0];
+  // The account is the top bar's; this page only picks where to run.
+  const activeAccount = useOneAccount(gameAccounts).account;
   const [where, setWhere] = useState("");
   const [view, setView] = useState<"all" | "fav">("all");
   const [searching, setSearching] = useState(false);
@@ -147,10 +148,7 @@ export function LibraryPage() {
         ? <ButtonLink to={paths.accounts}>＋ 添加账号</ButtonLink>
         : (
           <span className={s.pickers}>
-            <span className={ui.tiny}>账号</span>
-            <TextSelect label="账号" value={activeAccount?.id ?? ""} onChange={(next) => { setChosenAccountId(next); clear(); }}
-              options={gameAccounts.map((a): [string, string] => [a.id, accountLabel(a)])} />
-            <span className={ui.tiny}>设备</span>
+            <span className={ui.tiny}>在哪跑</span>
             <TextSelect label="设备" value={place ? where : ""} onChange={(next) => { setWhere(next); clear(); }}
               options={[["", "自动分配"], ...places.map((p): [string, string] => [p.value, p.label])]} />
           </span>
@@ -214,8 +212,9 @@ function TaskDetail({ gameId, taskId, detail }: { gameId: string; taskId: string
   const { data } = useConsole();
   const queryAccount = useQuery().get("account") ?? "";
   const gameAccounts = data.accounts.filter((a) => a.gameId === gameId);
-  const [accountId, setAccountId] = useState(() => (gameAccounts.some((a) => a.id === queryAccount) ? queryAccount : gameAccounts[0]?.id ?? ""));
-  const activeAccount = gameAccounts.find((a) => a.id === accountId) ?? gameAccounts[0];
+  useEffect(() => { if (queryAccount && gameAccounts.some((a) => a.id === queryAccount)) setCurrentAccount(queryAccount); }, [queryAccount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const followed = useOneAccount(gameAccounts).account;
+  const activeAccount = gameAccounts.find((a) => a.id === queryAccount) ?? followed;
   const [tab, setTab] = useState<"config" | "steps">("config");
   const [values, setValues] = useState<Record<string, unknown>>(() => resolveTaskDefaults(detail));
   const [favorites, toggleFavorite] = useFavorites();
@@ -245,10 +244,6 @@ function TaskDetail({ gameId, taskId, detail }: { gameId: string; taskId: string
         title={detail.name}
         aside={
           <span className={s.pickers}>
-            {gameAccounts.length > 1 && (
-              <TextSelect label="账号" value={activeAccount?.id ?? ""} onChange={(next) => leave(() => setAccountId(next))}
-                options={gameAccounts.map((a): [string, string] => [a.id, a.name])} />
-            )}
             <StarButton on={favorites.has(key)} toggle={() => toggleFavorite(key)} />
             <DevTaskMenu gameId={gameId} taskId={taskId} />
           </span>

@@ -102,7 +102,9 @@ export const paths = {
     const qs = q.toString();
     return `/tasks/${seg(gameId)}/${seg(taskId)}/steps/${seg(stepId)}${qs ? `?${qs}` : ""}`;
   },
-  devices: "/devices",
+  today: "/today",
+  /** The runs and the devices' state are on 今天 now; the old /devices address goes there too. */
+  devices: "/today",
   device: (id: string) => `/devices/${seg(id)}`,
   app: (deviceId: string, key: string) => `/devices/${seg(deviceId)}/apps/${seg(key)}`,
   accounts: "/accounts",
