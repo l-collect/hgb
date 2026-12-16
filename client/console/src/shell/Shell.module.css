@@ -35,6 +35,17 @@
 }
 .navIcon:hover { color: var(--color-ink); }
 .navIcon[data-current="true"] { background: var(--color-primary); color: var(--color-on-primary); box-shadow: none; }
+/* The other sections: white pills with their names, so each can be found without guessing an icon; icons alone below 1024. */
+.navLink {
+  display: inline-flex; align-items: center; gap: 8px; height: var(--control-height-lg); padding: 0 18px 0 14px; border-radius: var(--radius-pill);
+  background: var(--color-surface); box-shadow: var(--shadow-sm); color: var(--color-muted); font-weight: 500; font-size: var(--text-md); text-decoration: none; white-space: nowrap;
+  transition: color var(--motion-fast) ease-out;
+}
+.navLink:hover { color: var(--color-ink); }
+@media (max-width: 1023px) {
+  .navLink { justify-content: center; width: var(--control-height-lg); padding: 0; }
+  .navLinkText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .deskSpacer { flex: 1; }
 .adminPill {
   display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 12px; border-radius: var(--radius-pill);

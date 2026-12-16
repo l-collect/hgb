@@ -1,7 +1,6 @@
 import type { Device, DeviceRoot } from "../../api/types";
 import type { Tone } from "../../format";
-import { Card, CardHead, join, Pill, ui } from "../../components/ui";
-import { Link, paths } from "../../router";
+import { join, Pill, ui } from "../../components/ui";
 import s from "./Root.module.css";
 
 /** The docs page on turning Root on, a section of it with [section] (its heading). */
@@ -52,33 +51,3 @@ export function RootBanner({ devices }: { devices: Device[] }) {
   );
 }
 
-/**
- * 账号与计划's 设备 card (设备 / 在线 / Root / 说明), shown once some device reports Root; one line a device on a narrow
- * window. A device whose App does not report Root leaves its Root and 说明 empty.
- */
-export function RootDevicesCard({ devices }: { devices: Device[] }) {
-  if (!devices.some((device) => device.root)) return null;
-  return (
-    <Card flush as="section" aria-labelledby="root-devices">
-      <CardHead id="root-devices" title="设备" aside={<span className={ui.tiny}>Root 状态由手机上报</span>} />
-      <div className={s.table} role="table" aria-labelledby="root-devices">
-        <div className={join(s.tr, s.th)} role="row">
-          <span role="columnheader">设备</span><span role="columnheader">在线</span><span role="columnheader">Root</span><span role="columnheader">说明</span>
-        </div>
-        {devices.map((device) => {
-          const view = device.root ? rootView(device.root) : null;
-          return (
-            <div key={device.id} className={s.tr} role="row">
-              <span role="cell" className={s.name}><Link to={paths.device(device.id)} className={s.nameLink}>{device.name}</Link></span>
-              <span role="cell"><Pill tone={device.online ? "ok" : ""}>{device.online ? "在线" : "离线"}</Pill></span>
-              <span role="cell">{view && <Pill tone={view.tone}>{view.label}</Pill>}</span>
-              <span role="cell" className={s.note}>
-                {view?.fix ? <a className={s.fix} href={view.fix[1]}>{view.fix[0]}</a> : view?.note && <span className={ui.tiny}>{view.note}</span>}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </Card>
-  );
-}

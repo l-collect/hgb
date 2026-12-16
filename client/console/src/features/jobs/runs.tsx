@@ -5,7 +5,7 @@ import { Button, Empty, ErrorCard, Loading, Pill, RowLink } from "../../componen
 import { ask } from "../../components/Confirm";
 import { orToast } from "../../components/useAction";
 import { toast } from "../../components/Toast";
-import { ACTIVE, jobPaused, jobSource, jobStatus, shortTime, waitReason } from "../../format";
+import { ACTIVE, jobPaused, jobSource, jobStatus, pageWords, shortTime, waitReason } from "../../format";
 import { paths } from "../../router";
 import { usePro } from "../../components/Pro";
 import { useConsole } from "../../state/context";
@@ -112,8 +112,8 @@ export type RunColumn = "place" | "account" | "source";
 export function runNote(job: Job): string {
   if (waitReason(job)) return waitReason(job);
   const kind = job.cause ? `${job.cause.label}：` : "";
-  if ((job.state === "FAILED" || job.state === "UNKNOWN" || job.state === "SKIPPED") && job.detail) return kind + job.detail;
-  if (job.state === "COMPLETED" && job.cause) return kind + job.detail;
+  if ((job.state === "FAILED" || job.state === "UNKNOWN" || job.state === "SKIPPED") && job.detail) return kind + pageWords(job.detail);
+  if (job.state === "COMPLETED" && job.cause) return kind + pageWords(job.detail);
   return "";
 }
 /**

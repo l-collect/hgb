@@ -8,7 +8,7 @@ import { ProCount, ProLimitButton, ProLockButton, ProLockRow, usePro } from "../
 import { orToast, useAction } from "../../components/useAction";
 import { toast } from "../../components/Toast";
 import { runSubmitted } from "../jobs/runs";
-import { clockText, cycleText, jobStatus, nextTime, PLAN_RUN_STATES, shortTime, WEEK, type Tone } from "../../format";
+import { clockText, cycleText, jobStatus, nextTime, pageWords, PLAN_RUN_STATES, shortTime, WEEK, type Tone } from "../../format";
 import { leave, Link, navigate, paths, useLeaveGuard } from "../../router";
 import { useConsole } from "../../state/context";
 import { NotFound } from "../ConsolePage";
@@ -323,10 +323,10 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   const next = planNext(plan);
   const unpicked = (game?.tasks ?? []).filter((task) => !form.tasks.includes(task.taskId));
   const deviceText = form.where.length ? data.devices.filter((d) => form.where.includes(d.id)).map((d) => d.name).join("、") || "自动分配" : "自动分配";
-  // 跟随账号 names who that is now; 不带 takes no one, not even the account's partners.
+  // 用账号设置 names who that is now; 不带 takes no one, not even the account's partners.
   const accountPartners = (account.coopPartnerIds ?? []).map((id) => peerAccounts.find((a) => a.id === id)?.name).filter(Boolean).join("、");
   const chosenPartners = peerAccounts.filter((a) => form.partners.includes(a.id)).map((a) => a.name).join("、");
-  const partnerText = form.coop === "none" ? "不带" : form.coop === "custom" && chosenPartners ? chosenPartners : accountPartners ? `跟随账号 · ${accountPartners}` : "跟随账号";
+  const partnerText = form.coop === "none" ? "不带" : form.coop === "custom" && chosenPartners ? chosenPartners : accountPartners ? `用账号设置 · ${accountPartners}` : "用账号设置";
 
   const title = plan ? plan.name : preset ? preset.name : "新建计划";
   // With unsaved edits the plan is saved first (a refusal is said beside 保存计划 and nothing runs), so what runs is what is on screen.
@@ -347,7 +347,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
     <p className={ui.tiny} style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
       {next && <span>{next}</span>}
       {last && <>{next && <span aria-hidden="true">·</span>}上次 {shortTime(last.at)} <Pill tone={last.tone}>{last.label}</Pill>
-        {last.detail && last.tone !== "ok" && <span>{last.detail}</span>}
+        {last.detail && last.tone !== "ok" && <span>{pageWords(last.detail)}</span>}
         {last.jobId && <Link to={paths.job(last.jobId)} className={s.configLink}>查看</Link>}</>}
     </p>
   );
@@ -373,13 +373,13 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
             <span style={{ display: "block", fontWeight: 500 }}>{task.name}</span>
             {hasOwn(own) ? (
               <span className={s.followLine}>
-                <Tag>单独设置</Tag>
+                <Tag>本计划单独改</Tag>
                 <span className={`${ui.tiny} ${s.ellipsis}`}>{ownText(task, own)}</span>
-                <button type="button" className={s.configLink} onClick={() => follow(tid)}>恢复跟随</button>
+                <button type="button" className={s.configLink} onClick={() => follow(tid)}>改回账号设置</button>
               </span>
-            ) : <span className={s.followLine}><Tag>跟随账号</Tag></span>}
+            ) : <span className={s.followLine}><Tag>用账号设置</Tag></span>}
           </span>
-          <button type="button" className={s.configLink} onClick={() => setEditingTask(tid)}>配置 ›</button>
+          <button type="button" className={s.configLink} onClick={() => setEditingTask(tid)}>改参数 ›</button>
           <span className={s.orderButtons}>
             <button type="button" className={s.orderButton} aria-label={`${task.name}上移`} title="上移" disabled={idx === 0} onClick={() => move(idx, -1)}>↑</button>
             <button type="button" className={s.orderButton} aria-label={`${task.name}下移`} title="下移" disabled={idx === form.tasks.length - 1} onClick={() => move(idx, 1)}>↓</button>
@@ -400,7 +400,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   </Card>
   );
   const deviceChecks = data.devices.map((device) => <Check key={device.id} label={device.online ? device.name : `${device.name}（离线）`} checked={form.where.includes(device.id)} onChange={(on) => change({ where: flip(form.where, device.id, on) })} />);
-  // 跟随账号 / 不带, or up to two partners of the plan's own; taking the last one off follows the account again.
+  // 用账号设置 / 不带, or up to two partners of the plan's own; taking the last one off follows the account again.
   const pickPartner = (id: string, on: boolean) => {
     const now = form.coop === "custom" ? form.partners : [];
     if (on && now.length >= 2) return;
@@ -409,7 +409,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   };
   const partnerChecks = (
     <>
-      <Check label={accountPartners ? `跟随账号（${accountPartners}）` : "跟随账号"} checked={form.coop === "account"} onChange={(on) => { if (on) change({ coop: "account", partners: [] }); }} />
+      <Check label={accountPartners ? `用账号设置（${accountPartners}）` : "用账号设置"} checked={form.coop === "account"} onChange={(on) => { if (on) change({ coop: "account", partners: [] }); }} />
       <Check label="不带" checked={form.coop === "none"} onChange={(on) => { if (on) change({ coop: "none", partners: [] }); }} />
       {peerAccounts.map((peer) => <Check key={peer.id} label={peer.nickname ? `${peer.name} · ${peer.nickname}` : peer.name}
         checked={form.coop === "custom" && form.partners.includes(peer.id)} onChange={(on) => pickPartner(peer.id, on)} />)}
@@ -519,7 +519,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
 /**
  * One task's settings inside the plan editor. It starts from the account's settings (task default ⊕ the account's saved
  * values) with the plan's own changes on top; 确定 keeps only what differs from the account as the plan's own, and
- * 跟随账号 puts the account's values back. Nothing is saved here: 保存计划 does it.
+ * 改回账号设置 puts the account's values back. Nothing is saved here: 保存计划 does it.
  */
 function PlanTaskEditor({ account, plan, detail, planName, own, drawer, back, done, close }: {
   account: GameAccount; plan: Plan | null; detail: GameTask; planName: string; own?: Record<string, unknown>; drawer?: boolean;
@@ -553,8 +553,8 @@ function PlanTaskEditor({ account, plan, detail, planName, own, drawer, back, do
 
   const state = accountValues !== null && (
     <p className={s.followLine}>
-      {following ? <Tag>跟随账号</Tag> : <Tag>单独设置</Tag>}
-      <span className={ui.tiny}>{following ? "账号参数改了，这里跟着变" : "只在这个计划里生效"}</span>
+      {following ? <Tag>用账号设置</Tag> : <Tag>本计划单独改</Tag>}
+      <span className={ui.tiny}>{following ? `和${account.name}在「任务」页存的一样，那边改了这里跟着变；在这里改就只改这个计划` : "只在这个计划里生效"}</span>
     </p>
   );
   const content = accountValues === null ? <Loading card /> : (
@@ -568,7 +568,7 @@ function PlanTaskEditor({ account, plan, detail, planName, own, drawer, back, do
   );
   const buttons = (
     <>
-      <Button onClick={() => setValues(base)} disabled={accountValues === null || following}>跟随账号</Button>
+      <Button onClick={() => setValues(base)} disabled={accountValues === null || following}>改回账号设置</Button>
       <span style={{ flex: 1 }} />
       <Button onClick={goBack}>返回</Button>
       <Button variant="primary" disabled={accountValues === null} onClick={() => done(differs(values))} style={drawer ? undefined : { flex: "1 1 120px" }}>确定</Button>

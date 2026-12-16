@@ -3,10 +3,11 @@ import { api, apiUrl, enc } from "../../api/client";
 import type { Job, JobEvent } from "../../api/types";
 import { Breadcrumb, Button, ButtonLink, Card, Empty, ErrorCard, join, Loading, Muted, Pill, ui } from "../../components/ui";
 import { useAction } from "../../components/useAction";
-import { ACTIVE, clock, eventDetail, eventKind, jobSource, jobStatus, jobWaiting, ranFor, seconds, shortDuration, shortTime, waitReason, type Tone } from "../../format";
+import { ACTIVE, clock, eventDetail, eventKind, jobSource, jobStatus, jobWaiting, pageWords, ranFor, seconds, shortDuration, shortTime, waitReason, type Tone } from "../../format";
 import { Link, paths } from "../../router";
 import { useConsole } from "../../state/context";
 import { useDeveloper, withGame, workbenchPaths } from "../../state/developer";
+import { useWide } from "../../shell/useWidth";
 import { NotFound } from "../ConsolePage";
 import { PRO_REDEEM } from "../../components/Pro";
 import { canRerun, jobPlace, JobControls, rerun, useJob } from "./runs";
@@ -43,7 +44,7 @@ function stepsOf(events: JobEvent[], job: Job): Step[] {
     const facts = [...step.events].reverse().filter((event) => event.kind !== "action" && event.kind !== "drift-warning" && event.detail);
     const fact = facts.find((event) => event.kind !== "revocation-observed") ?? facts[0] ?? step.events[step.events.length - 1];
     step.tookMs = step.events[step.events.length - 1].at - step.events[0].at;
-    step.summary = fact ? [eventKind(fact.kind), eventDetail(fact)].filter(Boolean).join("：") : "";
+    step.summary = fact ? [eventKind(fact.kind), pageWords(eventDetail(fact))].filter(Boolean).join("：") : "";
     if (kinds.has("task-failed") || kinds.has("cancelled") || kinds.has("input-unconfirmed")) step.state = "stop";
     else if (kinds.has("step-completed")) step.state = "done";
     else if (last && ACTIVE.has(job.state)) step.state = "running";
@@ -109,7 +110,9 @@ export function JobPage({ id }: { id: string }) {
   const [all, setAll] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const developer = useDeveloper();
-  const [detailed, setDetailed] = useState(false);
+  // On a wide window the steps stand beside the reason, open from the start: there is room, and they are why one comes here.
+  const wide = useWide();
+  const [detailed, setDetailed] = useState(wide);
   const again = useAction();
   const now = useMinute(!!found.job && ACTIVE.has(found.job.state));
   useEffect(() => {
@@ -124,15 +127,12 @@ export function JobPage({ id }: { id: string }) {
     return <NotFound text="找不到这条战报" />;
   }
   const [label, tone] = jobStatus(job, data.devices);
-  const device = data.devices.find((item) => item.id === job.deviceId);
-  const app = device?.apps.find((item) => item.key === job.appKey);
   const steps = events ? stepsOf(events, job) : [];
   const stopped = steps.find((step) => step.state === "stop");
   const started = events?.find((event) => event.kind === "step-started")?.at;
   const ended = events?.length ? events[events.length - 1].at : null;
-  const crumbs: [string, string | null][] = device
-    ? [["设备", paths.devices], [device.name, paths.device(device.id)], ...(app ? [[app.name, paths.app(device.id, app.key)] as [string, string]] : []), ["战报", null]]
-    : job.accountId ? [["账号与计划", paths.accounts], [job.accountName ?? "账号", paths.account(job.accountId, "runs")], ["战报", null]] : [["设备", paths.devices], ["战报", null]];
+  // Run records are listed on 设备与战报: that is where this page goes back to, whichever device ran it.
+  const crumbs: [string, string | null][] = [["设备与战报", paths.devices], ["战报", null]];
   const toggle = (key: string) => { setAll(false); setOpen((now) => { const next = new Set(now); if (next.has(key)) next.delete(key); else next.add(key); return next; }); };
   const accountExists = data.accounts.some((item) => item.id === job.accountId);
   const waiting = jobWaiting(job, data.devices);
@@ -167,6 +167,8 @@ export function JobPage({ id }: { id: string }) {
         </div>
       </header>
       {again.message && !again.message.ok && <p role="alert" className={s.noteBad}>{again.message.text}</p>}
+      <div className={developer && wide && detailed ? s.jobCols : s.jobFlow}>
+      <div className={s.jobFlow}>
       {waiting && <WaitBanner waiting={waiting} />}
       {waitReason(job) && <p role="status" className={s.waitNote}>{label}：{waitReason(job)}</p>}
       {progress && <p role="status" className={s.progressNote}>{progress}</p>}
@@ -175,7 +177,7 @@ export function JobPage({ id }: { id: string }) {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 17h.01" /></svg>
           <div>
             <h2 id="why">{stopped ? `停在“${stopped.name}”：${label}` : label}</h2>
-            <p>{job.detail || stopped?.summary || "设备没有说明原因。"}</p>
+            <p>{pageWords(job.detail) || stopped?.summary || "设备没有说明原因。"}</p>
             {job.cause ? <>
               <Cause job={job} />
               {developer && stop && <div className={s.next}><FixStep job={job} stop={stop} /></div>}
@@ -186,7 +188,7 @@ export function JobPage({ id }: { id: string }) {
       )}
       {job.state === "COMPLETED" && job.cause && (
         <section aria-label="需要你调整" className={s.causeNote}>
-          <p className={s.causeAdvice}>{job.detail}</p>
+          <p className={s.causeAdvice}>{pageWords(job.detail)}</p>
           <Cause job={job} />
         </section>
       )}
@@ -194,6 +196,8 @@ export function JobPage({ id }: { id: string }) {
       {!developer && error && (
         <p role="alert" className={s.readFailed}>读不到明细 · <Button variant="link" onClick={() => { setError(null); setEvents(null); setAttempt((n) => n + 1); }}>重试</Button></p>
       )}
+      </div>
+      <div className={s.jobFlow}>
       {developer && (
         <div className={s.detailBar}>
           <Button small aria-expanded={detailed} aria-controls="job-detail" onClick={() => setDetailed(!detailed)}>{detailed ? "收起详情" : "详情"}</Button>
@@ -227,6 +231,8 @@ export function JobPage({ id }: { id: string }) {
           </ol>
         )}
       </section>}
+      </div>
+      </div>
     </>
   );
 }

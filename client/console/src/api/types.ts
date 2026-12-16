@@ -121,7 +121,7 @@ export interface PresetPlan {
   description?: string | null; jitterMinutes?: number; latestStartMinutes?: number;
   taskConfigs?: Record<string, Record<string, unknown>>;
 }
-export interface Game { id: string; name: string; tasks: GameTask[]; interruptions: InterruptionOption[]; presetPlans?: PresetPlan[] }
+export interface Game { id: string; name: string; tasks: GameTask[]; interruptions: InterruptionOption[]; presetPlans?: PresetPlan[]; pageNames?: Record<string, string> }
 export interface Plan {
   id: string; accountId: string; name: string; days: number[]; minuteOfDay: number; tasks: CloudTask[]; deviceIds: string[];
   latestStartMinutes: number; enabled: boolean; revision: number; updatedAt: number; jitterMinutes?: number; coopPartnerIds?: string[];
