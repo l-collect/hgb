@@ -205,7 +205,7 @@ export function StepGroupedFieldsets({
           <Card key={groupKey} flush as="section" id={idOf?.(index)} className={idOf ? s.anchored : undefined}>
             {heading && (
               <CardHead soft title={heading} aside={step && stepHref
-                ? <Link to={stepHref(step.id)} className={ui.tiny} style={{ textDecoration: "none", whiteSpace: "nowrap" }}>{count} · 动作 ›</Link>
+                ? <Link to={stepHref(step.id)} className={ui.tiny} style={{ textDecoration: "none", whiteSpace: "nowrap" }}>步骤详情 ›</Link>
                 : <span className={ui.tiny}>{count}</span>} />
             )}
             {list.map((def) => {
@@ -338,7 +338,7 @@ export function SettingsForm({
   const resetDefaults = () => {
     if (!view) return;
     if (!hasAccountOverrides) { setValues(recommended(view.fields)); setDirty(false); return; }
-    void ask({ title: "清掉已存参数？", body: "恢复任务默认，跟随账号的计划也会变", ok: "清掉", danger: true }).then((yes) => {
+    void ask({ title: "清掉已存参数？", body: "恢复任务默认；用账号设置的计划也会跟着变", ok: "清掉", danger: true }).then((yes) => {
       if (!yes) return;
       run(async () => {
         const saved = await api<ConfigView>(path, { method: "PUT", body: { values: {}, revision: view.revision } });
@@ -360,41 +360,41 @@ export function SettingsForm({
   );
   const buttons = (
     <>
-      <Button small={desk} onClick={resetDefaults} disabled={busy || (!hasAccountOverrides && !dirty)}>默认</Button>
+      <Button small={desk} onClick={resetDefaults} disabled={busy || (!hasAccountOverrides && !dirty)}>恢复默认</Button>
       <Button small={desk} onClick={save} disabled={busy || !dirty}>保存</Button>
     </>
   );
+  // Whose settings these are: the account's own copy, which every plan uses unless it changes a value for itself.
+  const scope = (
+    <p className={s.scope}>
+      这是<b>{account.name}</b>的设置，单独运行和计划都用这份；某个计划要不一样，去那个计划里「改参数」。
+    </p>
+  );
   if (desk) {
-    const groups = groupFields(detail, view.fields, values);
-    const jumps: [string, string][] = [
-      ...groups.map((group, i): [string, string] => [`set-${i}`, group.step ? `${group.step.index} ${group.step.name}` : group.heading ?? "参数"]),
-      ...(detail ? [["set-steps", "全部步骤"] as [string, string]] : []),
-    ];
     return (
       <>
         <div className={s.deskBar}>
           {head}{status}{buttons}
           {onRun && (runLocked ?? <Button small variant="primary" onClick={saveAndRun} disabled={busy || runBusy}>▶ 保存并开跑</Button>)}
         </div>
-        <div className={s.deskBody}>
-          <JumpList items={jumps} />
-          <div className={s.stack}>
-            {view.fields.length === 0
-              ? <Card><Empty>没有参数</Empty></Card>
-              : <StepGroupedFieldsets detail={detail} fields={view.fields} values={values} change={change} stepHref={stepHref} idOf={(i) => `set-${i}`} />}
-            {detail && (
-              <section id="set-steps" className={`${s.anchored} ${s.stack}`} aria-labelledby="set-steps-h">
-                <h3 id="set-steps-h" className={ui.tiny} style={{ fontWeight: 600, padding: "4px 2px 0" }}>全部步骤</h3>
-                <TaskStepsList detail={detail} values={values} stepHref={stepHref ?? (() => "")} />
-              </section>
-            )}
-          </div>
+        <div className={s.stack}>
+          {scope}
+          {view.fields.length === 0
+            ? <Card><Empty>没有参数</Empty></Card>
+            : <StepGroupedFieldsets detail={detail} fields={view.fields} values={values} change={change} stepHref={stepHref} />}
+          {detail && (
+            <section className={s.stack} aria-labelledby="set-steps-h">
+              <h3 id="set-steps-h" className={ui.tiny} style={{ fontWeight: 600, padding: "4px 2px 0" }}>按现在的参数，会跑这些步骤</h3>
+              <TaskStepsList detail={detail} values={values} stepHref={stepHref ?? (() => "")} />
+            </section>
+          )}
         </div>
       </>
     );
   }
   return (
     <>
+      {!replace && scope}
       {replace ?? (view.fields.length === 0
         ? <Card><Empty>没有参数</Empty></Card>
         : <StepGroupedFieldsets detail={detail} fields={view.fields} values={values} change={change} stepHref={stepHref} />)}

@@ -13,7 +13,7 @@ import { useConsole } from "../../state/context";
 import { Drawer } from "../../components/Drawer";
 import { goPro, ProCount, ProLimitButton, ProLockRow, usePro } from "../../components/Pro";
 import { InstallAppCard } from "../onboarding/Onboarding";
-import { RootBanner, RootDevicesCard, rootDocs } from "../devices/root";
+import { RootBanner, rootDocs } from "../devices/root";
 import { useWide } from "../../shell/useWidth";
 import { PlanList } from "./Plans";
 import { PlanTable } from "./PlansDesk";
@@ -218,9 +218,14 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
             : <Button small variant="primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "收起" : "＋ 添加账号"}</Button>}
         </span>
       } />
+      {/* Which account comes first: everything below (plans, its card, its runs) is that account's. */}
+      {!managing && activeAccount && data.games.length > 0 && (
+        <AccountChips accounts={accounts} value={activeAccount.id} end={moreAccounts}
+          onChange={(id) => leave(() => { setSelectedId(id); if (accountId) navigate(paths.accounts, { force: true }); })} />
+      )}
       <NextPlanHero gameId={gameId} />
+      {/* Root per device is on 设备与战报; here only what keeps accounts from coming in, when it does. */}
       {isOnmyoji && <RootBanner devices={data.devices} />}
-      {isOnmyoji && <RootDevicesCard devices={data.devices} />}
       {!isOnmyoji && adding && <AddAccount games={data.games} gameId={gameId} done={() => setAdding(false)} />}
       {noDevice && <InstallAppCard nextPlanGame={gameId} />}
       {data.games.length === 0 ? !noDevice && <Card><Empty>先连一台设备</Empty></Card> : (
@@ -264,8 +269,6 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
             </Card>
           ) : activeAccount && (
             <>
-              <AccountChips accounts={accounts} value={activeAccount.id} end={moreAccounts}
-                onChange={(id) => leave(() => { setSelectedId(id); if (accountId) navigate(paths.accounts, { force: true }); })} />
               <div className={wide ? d.colsMain : s.columns}>
                 {wide
                   ? <PlanTable account={activeAccount} game={game} plans={data.plans} jobs={data.jobs} />

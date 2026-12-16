@@ -106,12 +106,14 @@
 }
 .deskBar > :first-child { flex: 1 1 200px; min-width: 0; }
 .deskBody { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.scope { margin: 0; padding: 0 2px; color: var(--color-muted); font-size: var(--text-sm); }
+.scope b { color: var(--color-ink); font-weight: 600; margin: 0 2px; }
 .jumps { position: sticky; top: 72px; display: flex; flex-direction: column; gap: 2px; }
 .jumps a { padding: 8px 10px; border-radius: 8px; font-size: var(--text-sm); color: var(--color-muted); text-decoration: none; overflow-wrap: anywhere; }
 .jumps a:hover { color: var(--color-ink); background: var(--color-surface); }
 .jumps a[aria-current="true"] { background: var(--color-primary-soft); color: var(--color-ink); font-weight: 600; }
 .anchored { scroll-margin-top: 72px; }
-/* A plan's task: 跟随账号, or 单独设置 with what it changed and 恢复跟随. */
+/* A plan's task: 用账号设置, or 本计划单独改 with what it changed and 改回账号设置. */
 .followLine { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; margin-top: 2px; }
 .followLine .ellipsis { flex: 0 1 auto; max-width: 100%; }
 .staleLine { padding: 8px 12px; border-radius: var(--radius-md); background: var(--color-surface); border: 0; box-shadow: var(--shadow-sm); color: var(--color-warn); font-size: var(--text-sm); }

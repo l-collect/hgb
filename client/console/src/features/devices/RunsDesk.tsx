@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Job } from "../../api/types";
 import { Button, Card, Empty, ErrorCard, Loading, Pill, SegmentTabs, TextSelect, join, ui } from "../../components/ui";
 import { useAction } from "../../components/useAction";
-import { ACTIVE, jobStatus, jobWaiting, shortTime, waitNext, waitReason } from "../../format";
+import { ACTIVE, jobStatus, jobWaiting, pageWords, shortTime, waitNext, waitReason } from "../../format";
 import { Link, navigate, paths, useQuery } from "../../router";
 import { useConsole } from "../../state/context";
 import { useDesk } from "../../shell/useWidth";
@@ -159,7 +159,7 @@ function JobSide({ job }: { job: Job }) {
       <div className={s.sideHead}><b>{job.taskName}{job.accountName ? ` · ${job.accountName}` : ""}</b><Pill tone={tone}>{label}</Pill></div>
       <div className={s.sideBody}>
         <span className={ui.tiny}>{[shortTime(job.createdAt), jobPlace(job, data.devices), job.planName].filter(Boolean).join(" · ")}</span>
-        {job.detail && (failed || job.state === "SKIPPED" || job.state === "CANCELLED") && <p className={`${s.why} ${s[`why_${why || "neutral"}`] ?? ""}`}>{job.detail}</p>}
+        {job.detail && (failed || job.state === "SKIPPED" || job.state === "CANCELLED") && <p className={`${s.why} ${s[`why_${why || "neutral"}`] ?? ""}`}>{pageWords(job.detail)}</p>}
         {waiting && <p className={s.wait} role="status"><b>{waiting.text}</b>{waitNext(waiting) && ` · ${waitNext(waiting)}`}</p>}
         {waitReason(job) && <p className={s.wait}>{label}：{waitReason(job)}</p>}
         {failed && <StoppedOn id={job.id} version={version} />}

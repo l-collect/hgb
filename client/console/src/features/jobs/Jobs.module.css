@@ -74,6 +74,9 @@
 .waitNote { padding: 10px 14px; border-radius: var(--radius-lg); background: var(--color-surface); border: 0; box-shadow: var(--shadow-sm); color: var(--color-warn); font-size: var(--text-sm); }
 .next, .why .next { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 /* 详情 (developers): the steps and actions open below it. */
+/* The reason on the left and the steps beside it (wide, a developer, 详情 open); one column otherwise. */
+.jobFlow { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.jobCols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-4); align-items: start; }
 .detailBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .readFailed { margin: 0; font-size: var(--text-sm); color: var(--color-muted); }
 /* 原因: the kind of reason, who acts on it and what to do. */

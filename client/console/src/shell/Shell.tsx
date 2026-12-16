@@ -60,14 +60,14 @@ export function Shell({ section, connection, full, admin, stale, children }: { s
         <span className={s.liveShort} role="status" title={LIVE[connection]}><span className={s.liveDot} data-state={connection} aria-hidden="true" /><span className={s.liveShortText}>{LIVE_SHORT[connection]}</span></span>
       </header>
       {/* Medium and wide (UI v8): one row on top — the logo, the current section as a black pill with its name, the
-          others as round icons, 开发 for developers, then 后台 and the connection. */}
+          others as white pills with theirs (round icons alone below 1024), 开发 for developers, then 后台 and the connection. */}
       <header className={s.deskTop}>
         <Link to={paths.tasks} className={s.navBrand} aria-label="护肝宝"><Mark size={32} /><span className={s.brandName} aria-hidden="true">护肝宝</span></Link>
         <nav className={s.deskLinks} aria-label="主导航">
           {LINKS.map(([id, label, , to, svg]) => id === current ? (
             <Link key={id} to={to} className={s.navPill} aria-current="page">{svg}<span>{label}</span></Link>
           ) : (
-            <Link key={id} to={to} className={s.navIcon} aria-label={label} title={label}>{svg}</Link>
+            <Link key={id} to={to} className={s.navLink} title={label}>{svg}<span className={s.navLinkText}>{label}</span></Link>
           ))}
           {developer && !narrow && <DevMenu current={section === "dev"} />}
         </nav>

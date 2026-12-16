@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef } from "react";
+import { setPageNames } from "../format";
 import { api, ApiFailure, apiUrl } from "../api/client";
 import type { Account, ConsoleSnapshot, Device, GameAccount, Game, Job, LoginReportEvent, Plan } from "../api/types";
 
@@ -31,13 +32,13 @@ const byName = (a: Device, b: Device) => a.name.localeCompare(b.name, "zh-CN") |
 
 function reduce(state: ConsoleData, action: Action): ConsoleData {
   switch (action.type) {
-    case "snapshot": return { ...action.snapshot, devices: [...action.snapshot.devices].sort(byName), logVersion: {}, noticeVersion: state.noticeVersion + 1, epoch: state.epoch + 1 };
+    case "snapshot": setPageNames(action.snapshot.games); return { ...action.snapshot, devices: [...action.snapshot.devices].sort(byName), logVersion: {}, noticeVersion: state.noticeVersion + 1, epoch: state.epoch + 1 };
     case "device": return { ...state, devices: [...state.devices.filter((d) => d.id !== action.device.id), action.device].sort(byName) };
     case "device-removed": return { ...state, devices: state.devices.filter((d) => d.id !== action.id) };
     case "jobs": return { ...state, jobs: action.jobs };
     case "accounts": return { ...state, accounts: action.accounts };
     case "plans": return { ...state, plans: action.plans };
-    case "games": return { ...state, games: action.games };
+    case "games": setPageNames(action.games); return { ...state, games: action.games };
     case "time-zone": return { ...state, timeZone: action.timeZone };
     case "notices": return { ...state, noticeVersion: state.noticeVersion + 1 };
     case "job-log": return { ...state, logVersion: { ...state.logVersion, [action.id]: (state.logVersion[action.id] ?? 0) + 1 } };

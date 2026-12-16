@@ -182,8 +182,9 @@ span.stepper input.stepperInput::placeholder { color: var(--color-faint); font-w
 .numberInput { font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
 .numberInput::-webkit-outer-spin-button, .numberInput::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
-.cardHead { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 12px var(--space-5) 4px; }
-.cardHead h2 { flex: 1; min-width: 0; font-size: var(--text-xl); font-weight: 500; }
+.cardHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 52px; padding: 12px var(--space-5) 4px; }
+/* A short title keeps its words whole: what sits beside it moves to the next line before the title is squeezed letter by letter. */
+.cardHead h2 { flex: 1 1 auto; min-width: min(100%, 4em); font-size: var(--text-xl); font-weight: 500; }
 .cardHeadSoft { min-height: 40px; }
 .cardHeadSoft h2 { font-size: var(--text-sm); }
 

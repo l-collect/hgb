@@ -1,16 +1,16 @@
-import type { AppWaiting, Device, Job, JobEvent, JobState, Plan, PlanRunState } from "./api/types";
+import type { AppWaiting, Device, Game, Job, JobEvent, JobState, Plan, PlanRunState } from "./api/types";
 
 export type Tone = "" | "ok" | "info" | "warn" | "bad";
 /**
  * The one table of what colour a state is, the same on the App (shared/ui/Format.kt): 运行中 blue; 排队 and 等待中 grey
  * (why they wait is warn text); 完成 green; 失败 red, its reason box and failed step too; 待核对, 卡住 and 已暂停 orange;
- * 已取消 and 已跳过 grey. Settings (执行 / 跳过, 单独设置 / 跟随账号) are not states: they use [CONFIG_TONE].
+ * 已取消 and 已跳过 grey. Settings (执行 / 跳过, 本计划单独改 / 用账号设置) are not states: they use [CONFIG_TONE].
  */
 export const STATE_TONES = {
   running: "info", queued: "", waiting: "", done: "ok", failed: "bad", partial: "bad", unknown: "warn", stuck: "warn",
   paused: "warn", pausing: "warn", stopping: "warn", cancelled: "", skipped: "", idle: "ok", offline: "",
 } as const satisfies Record<string, Tone>;
-/** A setting's two sides (执行 / 跳过, 单独设置 / 跟随账号): soft violet for the one that is set, grey for the other. */
+/** A setting's two sides (执行 / 跳过, 本计划单独改 / 用账号设置): soft violet for the one that is set, grey for the other. */
 export const CONFIG_TONE = { set: "soft", unset: "" } as const;
 export const JOB_STATES: Record<JobState, [string, Tone]> = {
   // 已下发 (LEASED) reads as 运行中: the device has it and is starting.
@@ -196,3 +196,25 @@ export function appStatus(phase: string, online: boolean, waiting?: AppWaiting |
   return [label, ""];
 }
 export const shortDuration = (ms: number) => ms < 10000 ? `${(ms / 1000).toFixed(1)} 秒` : seconds(ms);
+
+/**
+ * Page ids (login, courtyard…) to the pages' own names, from the games the devices reported. A failure the phone wrote
+ * as 「路线 login→courtyard 连续失败 3 次，无法到达「courtyard」」 is shown as 「路线 登录页→庭院 …「庭院」」.
+ */
+let pageNames = new Map<string, string>();
+export function setPageNames(games: Game[]) {
+  const next = new Map<string, string>();
+  for (const game of games) for (const [id, name] of Object.entries(game.pageNames ?? {})) if (!next.has(id)) next.set(id, name);
+  pageNames = next;
+}
+/** [text] with every page id that stands as a word of its own replaced by the page's name. */
+export function pageWords(text: string): string {
+  if (!text || pageNames.size === 0) return text;
+  return text.replace(/[A-Za-z][\w.-]*/g, (word, at: number) => {
+    const name = pageNames.get(word);
+    if (!name) return word;
+    // Only where it is a page: beside 「」, an arrow, or after 在/从 (当前在 x、从「x」).
+    const before = text.slice(Math.max(0, at - 2), at); const after = text.charAt(at + word.length);
+    return /[「→]$|在 ?$|从$/.test(before) || /^[」→）)]/.test(after) ? name : word;
+  });
+}
