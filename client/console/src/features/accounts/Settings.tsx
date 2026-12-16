@@ -338,7 +338,7 @@ export function SettingsForm({
   const resetDefaults = () => {
     if (!view) return;
     if (!hasAccountOverrides) { setValues(recommended(view.fields)); setDirty(false); return; }
-    void ask({ title: "清掉已存参数？", body: "恢复任务默认；用账号设置的计划也会跟着变", ok: "清掉", danger: true }).then((yes) => {
+    void ask({ title: "清掉已存参数？", body: "用账号设置的计划也会变", ok: "清掉", danger: true }).then((yes) => {
       if (!yes) return;
       run(async () => {
         const saved = await api<ConfigView>(path, { method: "PUT", body: { values: {}, revision: view.revision } });
@@ -367,7 +367,7 @@ export function SettingsForm({
   // Whose settings these are: the account's own copy, which every plan uses unless it changes a value for itself.
   const scope = (
     <p className={s.scope}>
-      这是<b>{account.name}</b>的设置，单独运行和计划都用这份；某个计划要不一样，去那个计划里「改参数」。
+      <b>{account.name}</b>的参数，计划默认也用这份
     </p>
   );
   if (desk) {
@@ -384,7 +384,7 @@ export function SettingsForm({
             : <StepGroupedFieldsets detail={detail} fields={view.fields} values={values} change={change} stepHref={stepHref} />}
           {detail && (
             <section className={s.stack} aria-labelledby="set-steps-h">
-              <h3 id="set-steps-h" className={ui.tiny} style={{ fontWeight: 600, padding: "4px 2px 0" }}>按现在的参数，会跑这些步骤</h3>
+              <h3 id="set-steps-h" className={ui.tiny} style={{ fontWeight: 600, padding: "4px 2px 0" }}>会跑的步骤</h3>
               <TaskStepsList detail={detail} values={values} stepHref={stepHref ?? (() => "")} />
             </section>
           )}

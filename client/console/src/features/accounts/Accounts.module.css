@@ -149,3 +149,5 @@
 /* ↑↓ keep their 32 look but take a 44 press. */
 .orderButton::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 .orderButtons { gap: 12px; }
+
+/* 全部账号 on 计划: each account's name over its plans. */

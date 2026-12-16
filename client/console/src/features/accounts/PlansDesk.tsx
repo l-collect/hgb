@@ -21,7 +21,7 @@ const daysOf = (entry: PlanEntry) => (entry.plan ?? entry.preset)?.days ?? [];
  * the last run and the switch lined up; or 周视图, the week as a grid of the times each plan runs. A row opens the
  * plan in the drawer.
  */
-export function PlanTable({ account, game, plans, jobs }: { account: GameAccount; game?: Game; plans: Plan[]; jobs: Job[] }) {
+export function PlanTable({ account, game, plans, jobs, title = "定时计划" }: { account: GameAccount; game?: Game; plans: Plan[]; jobs: Job[]; title?: string }) {
   const [view, setView] = useState<"list" | "week">("list");
   const entries = planEntries(account, game, plans);
   const enabled = entries.filter((e) => e.plan?.enabled).length;
@@ -29,9 +29,9 @@ export function PlanTable({ account, game, plans, jobs }: { account: GameAccount
   // Plans count over all accounts, as the server counts them; a preset switched on becomes one too.
   const full = pro.full("maxPlans", plans.length);
   return (
-    <section className={d.stack} aria-label="定时计划">
+    <section className={d.stack} aria-label={title}>
       <div className={d.toolbar}>
-        <h2>定时计划</h2>
+        <h2>{title}</h2>
         <SegmentTabs label="视图" value={view} onChange={setView} items={[["list", "列表"], ["week", "周视图"]]} />
         <PlanCounts enabled={enabled} full={full} used={plans.length} newPlan={() => navigate(paths.planNew(account.id))} />
       </div>

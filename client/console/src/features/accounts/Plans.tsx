@@ -66,7 +66,7 @@ export async function switchPlan(account: GameAccount, { plan, preset }: PlanEnt
 export const planHref = (account: GameAccount, { plan, preset }: PlanEntry) => plan ? paths.planEdit(account.id, plan.id) : paths.presetEdit(account.id, preset!.id);
 
 /** 定时计划: presets and the account's own plans by time; the switch enables one (a preset is copied with its defaults). */
-export function PlanList({ account, game, plans, jobs = [] }: { account: GameAccount; game?: Game; plans: Plan[]; jobs?: Job[] }) {
+export function PlanList({ account, game, plans, jobs = [], title = "定时计划" }: { account: GameAccount; game?: Game; plans: Plan[]; jobs?: Job[]; title?: string }) {
   const { data: { devices } } = useConsole();
   const unified = planEntries(account, game, plans);
 
@@ -76,8 +76,8 @@ export function PlanList({ account, game, plans, jobs = [] }: { account: GameAcc
   const full = pro.full("maxPlans", plans.length);
 
   return (
-    <Card as="section" flush aria-label="定时计划">
-      <CardHead title="定时计划" aside={<PlanCounts enabled={enabledCount} full={full} used={plans.length} newPlan={() => navigate(paths.planNew(account.id))} />} />
+    <Card as="section" flush aria-label={title}>
+      <CardHead title={title} aside={<PlanCounts enabled={enabledCount} full={full} used={plans.length} newPlan={() => navigate(paths.planNew(account.id))} />} />
       {unified.length === 0 ? (
         <Empty>还没有计划，点「＋ 新建」</Empty>
       ) : unified.map((entry) => {
@@ -554,7 +554,7 @@ function PlanTaskEditor({ account, plan, detail, planName, own, drawer, back, do
   const state = accountValues !== null && (
     <p className={s.followLine}>
       {following ? <Tag>用账号设置</Tag> : <Tag>本计划单独改</Tag>}
-      <span className={ui.tiny}>{following ? `和${account.name}在「任务」页存的一样，那边改了这里跟着变；在这里改就只改这个计划` : "只在这个计划里生效"}</span>
+      <span className={ui.tiny}>{following ? "改这里只影响本计划" : "只在本计划生效"}</span>
     </p>
   );
   const content = accountValues === null ? <Loading card /> : (

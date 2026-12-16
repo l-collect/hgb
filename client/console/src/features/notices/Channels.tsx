@@ -81,7 +81,7 @@ export function Channels({ channels, rules }: { channels: Channel[]; rules: Even
             </Card>
           ))}
         </div>
-      ) : editing === null && <Card><Empty>默认已用本机通知；想在别处收到可加钉钉、Bark 等</Empty></Card>}
+      ) : editing === null && <Card><Empty>已开本机通知，可再加钉钉、Bark</Empty></Card>}
     </>
   );
 }

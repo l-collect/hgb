@@ -1,0 +1,15 @@
+/* 今天: 要处理 on top (warm while something waits, quiet when clear), then two columns on a wide window. */
+.todo { display: flex; flex-direction: column; border-radius: var(--radius-xl); background: var(--color-surface); box-shadow: var(--shadow-sm); overflow: hidden; }
+.todoHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: var(--space-4) var(--space-5) var(--space-2); }
+.todoHead h2 { font-size: var(--text-xl); font-weight: 500; color: var(--color-warn); }
+.todo[data-clear="true"] .todoHead h2 { color: var(--color-ok); }
+.todo[data-clear="true"] .todoHead { padding-bottom: var(--space-4); }
+.what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.what b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who { color: var(--color-muted); font-weight: 400; }
+.why { color: var(--color-muted); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.when, .go { flex: none; color: var(--color-muted); font-size: var(--text-xs); white-space: nowrap; }
+.time { flex: none; min-width: 72px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); align-items: start; }
+.stack { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.h2 { font-size: var(--text-xl); font-weight: 500; }

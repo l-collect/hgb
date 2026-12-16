@@ -72,15 +72,15 @@ function Console({ path }: { path: string }) {
     api("/api/admin/me").then(() => { if (live) setAdmin(true); }, () => {});
     return () => { live = false; };
   }, [userId]);
-  // "/" is the docs' home page on the site; one reaching the console (the dev server) goes on to 任务, keeping GitHub's
+  // "/" is the docs' home page on the site; one reaching the console (the dev server) goes on to 今天, keeping GitHub's
   // ?error= or ?merge= as the home page does.
   const signedIn = session.kind === "signed-in";
   useEffect(() => {
-    if (path === "/") { navigate(paths.tasks + location.search, { replace: true }); return; }
+    if (path === "/") { navigate(paths.today + location.search, { replace: true }); return; }
     if (!signedIn) return;
     const next = takeNext();
     if (next) navigate(next, { replace: true });
-    else if (path === paths.login) navigate(paths.tasks, { replace: true });
+    else if (path === paths.login) navigate(paths.today, { replace: true });
   }, [signedIn, path]);
   // Asked to sign in for another page: remember it before the sign-in page (or GitHub) takes over the address.
   useEffect(() => {

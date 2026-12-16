@@ -1,4 +1,3 @@
-import { NextPlanHero } from "../../components/Hero";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiFailure, enc } from "../../api/client";
 import { ask } from "../../components/Confirm";
@@ -10,6 +9,7 @@ import { jobHeadline, jobStatus, shortTime, type Tone } from "../../format";
 import { leave, Link, navigate, paths } from "../../router";
 import { awaitLoginReport, type ConsoleData } from "../../state/console";
 import { useConsole } from "../../state/context";
+import { setCurrentAccount, useCurrentAccountId } from "../../state/currentAccount";
 import { Drawer } from "../../components/Drawer";
 import { goPro, ProCount, ProLimitButton, ProLockRow, usePro } from "../../components/Pro";
 import { InstallAppCard } from "../onboarding/Onboarding";
@@ -156,26 +156,6 @@ export function accountMark(account: GameAccount, data: ConsoleData): { tone: To
   return null;
 }
 
-/** 切换账号: the account chips, each with its [accountMark] dot; [end] closes the row (the limit's 「＋ · Pro」). */
-function AccountChips({ accounts, value, onChange, end }: { accounts: GameAccount[]; value: string; onChange: (id: string) => void; end?: ReactNode }) {
-  const { data } = useConsole();
-  return (
-    <div className={ui.chips} role="radiogroup" aria-label="切换账号">
-      {accounts.map((account) => {
-        const mark = accountMark(account, data);
-        return (
-          <button key={account.id} type="button" role="radio" aria-checked={account.id === value} title={mark?.title}
-            className={join(ui.chip, s.chip, account.id === value && ui.chipOn)} onClick={() => onChange(account.id)}>
-            {mark && <span className={join(s.mark, s[`mark_${mark.tone}`])} aria-hidden="true" />}
-            {account.name}
-            {mark && <span className="visually-hidden">（{mark.title}）</span>}
-          </button>
-        );
-      })}
-      {end}
-    </div>
-  );
-}
 
 /**
  * Level-1 账号与计划: account chips; the plans on the left, the account's summary and latest runs on the right.
@@ -191,11 +171,13 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
   const gameId = data.games.some((game) => game.id === chosen) ? chosen : data.games[0]?.id ?? "";
   const game = data.games.find((g) => g.id === gameId);
   const accounts = data.accounts.filter((account) => account.gameId === gameId);
-  const [selectedId, setSelectedId] = useState(accounts[0]?.id ?? "");
-  // Opening a plan of another account (its address) shows that account behind the drawer, and keeps it after closing.
+  // The account is the top bar's (全部账号 lists every account's plans, one block each). Opening a plan of another
+  // account (its address) makes that account the one looked at.
   const routed = accountId ? data.accounts.find((a) => a.id === accountId) : undefined;
-  useEffect(() => { if (routed) { setSelectedId(routed.id); setChosen(routed.gameId); } }, [routed]);
-  const activeAccount = accounts.find((a) => a.id === (routed?.id ?? selectedId)) ?? accounts[0];
+  useEffect(() => { if (routed) { setCurrentAccount(routed.id); setChosen(routed.gameId); } }, [routed]);
+  const followedId = useCurrentAccountId(accounts);
+  const activeAccount = accounts.find((a) => a.id === (routed?.id ?? followedId));
+  const shownAccounts = activeAccount ? [activeAccount] : accounts;
   const isOnmyoji = !gameId || gameId === "onmyoji";
   const pro = usePro();
   // Game accounts count over all games, as the server counts them.
@@ -207,7 +189,7 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
 
   return (
     <>
-      <PageHeader title="账号与计划" aside={
+      <PageHeader title="计划" aside={
         <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
           {!isOnmyoji && <ProCount text={accountCount} />}
           {accounts.length > 0 && <Button small onClick={() => setManaging(!managing)}>{managing ? "回到计划" : "管理账号"}</Button>}
@@ -218,12 +200,7 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
             : <Button small variant="primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "收起" : "＋ 添加账号"}</Button>}
         </span>
       } />
-      {/* Which account comes first: everything below (plans, its card, its runs) is that account's. */}
-      {!managing && activeAccount && data.games.length > 0 && (
-        <AccountChips accounts={accounts} value={activeAccount.id} end={moreAccounts}
-          onChange={(id) => leave(() => { setSelectedId(id); if (accountId) navigate(paths.accounts, { force: true }); })} />
-      )}
-      <NextPlanHero gameId={gameId} />
+      {moreAccounts && !managing && <div>{moreAccounts}</div>}
       {/* Root per device is on 设备与战报; here only what keeps accounts from coming in, when it does. */}
       {isOnmyoji && <RootBanner devices={data.devices} />}
       {!isOnmyoji && adding && <AddAccount games={data.games} gameId={gameId} done={() => setAdding(false)} />}
@@ -267,7 +244,16 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
               </div>
               {moreAccounts && <div className={s.tableEnd}>{moreAccounts}</div>}
             </Card>
-          ) : activeAccount && (
+          ) : !activeAccount ? (
+            // 全部账号: each account's plans under its name.
+            <div className={s.stack}>
+              {shownAccounts.map((item) => (
+                wide
+                  ? <PlanTable key={item.id} title={item.name} account={item} game={game} plans={data.plans} jobs={data.jobs} />
+                  : <PlanList key={item.id} title={item.name} account={item} game={game} plans={data.plans} jobs={data.jobs} />
+              ))}
+            </div>
+          ) : (
             <>
               <div className={wide ? d.colsMain : s.columns}>
                 {wide
