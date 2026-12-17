@@ -151,3 +151,16 @@
 .orderButtons { gap: 12px; }
 
 /* 全部账号 on 计划: each account's name over its plans. */
+
+/* 计划详情：每个任务一个折叠面板，展开是参数 */
+.taskPanel { border-top: 1px solid var(--color-line); }
+.taskPanelHead { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 4px; min-height: 52px; }
+.taskPanelToggle { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 8px; text-align: left; color: inherit; font: inherit; cursor: pointer; border-radius: 10px; }
+.taskPanelToggle:hover { background: var(--color-sunken); }
+.taskPanelChevron { flex: none; width: 16px; text-align: center; transition: transform .15s; color: var(--color-muted); }
+.taskPanel[data-open] .taskPanelChevron { transform: rotate(90deg); }
+.taskPanelName { font-weight: 600; white-space: nowrap; }
+.taskPanelBody { display: grid; gap: 8px; justify-items: start; padding: 0 16px 14px 36px; }
+.taskPanelBody > * { justify-self: stretch; }
+.taskPanelBody > .configLink { justify-self: start; }
+.flatFields { background: transparent; box-shadow: none; border: 0; border-radius: 0; }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, enc } from "../../api/client";
 import { settingVisible, type ConfigView, type CoopMode, type Device, type Game, type GameAccount, type GameTask, type Job, type Plan, type PlanSave, type PresetPlan } from "../../api/types";
-import { Breadcrumb, Button, Card, CardHead, Check, Empty, FootBar, join, LiveSwitch, Loading, PageHeader, Pill, Popover, Row, SegmentTabs, Stepper, ui, Tag } from "../../components/ui";
+import { Breadcrumb, Button, Card, CardHead, Check, Empty, FootBar, join, LiveSwitch, Loading, PageHeader, Pill, Popover, Row, Stepper, ui, Tag } from "../../components/ui";
 import { ask } from "../../components/Confirm";
 import { TimePicker } from "../../components/TimePicker";
 import { ProCount, ProLimitButton, ProLockButton, ProLockRow, usePro } from "../../components/Pro";
@@ -9,7 +9,7 @@ import { orToast, useAction } from "../../components/useAction";
 import { toast } from "../../components/Toast";
 import { runSubmitted } from "../jobs/runs";
 import { clockText, cycleText, jobStatus, nextTime, pageWords, PLAN_RUN_STATES, shortTime, WEEK, type Tone } from "../../format";
-import { leave, Link, navigate, paths, useLeaveGuard } from "../../router";
+import { Link, navigate, paths, useLeaveGuard } from "../../router";
 import { useConsole } from "../../state/context";
 import { NotFound } from "../ConsolePage";
 import { formatSettingValue, numbersOf, resolveTaskDefaults, StepGroupedFieldsets, TaskStepsList } from "./Settings";
@@ -224,7 +224,9 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   const [form, setForm] = useState(loaded.form);
   const change = (next: Partial<PlanForm>) => setForm((now) => ({ ...now, ...next }));
   const [stale, setStale] = useState(false);
-  const [editingTask, setEditingTask] = useState<string | null>(openTask ?? null);
+  // Each task is a folding panel with its settings inside; 步骤 opens that task's step list.
+  const [openPanels, setOpenPanels] = useState<string[]>(() => openTask ? [openTask] : []);
+  const [stepsOf, setStepsOf] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [starting, setStarting] = useState(false);
   const { busy, message, run } = useAction();
@@ -291,17 +293,16 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
     <p className={s.staleLine} role="status">已在别处更新 · <button type="button" className={s.configLink} onClick={reload}>载入</button></p>
   );
 
-  const editing = editingTask ? taskMap.get(editingTask) : undefined;
-  if (editing) {
+  const setOwn = (tid: string, own: Record<string, unknown>) => setForm((now) => {
+    const configs = { ...now.configs };
+    if (hasOwn(own)) configs[tid] = own; else delete configs[tid];
+    return { ...now, configs };
+  });
+  const stepsTask = stepsOf ? taskMap.get(stepsOf) : undefined;
+  if (stepsTask) {
     return (
-      <PlanTaskEditor key={editing.taskId} account={account} plan={plan} detail={editing} planName={form.name || "新建计划"} drawer={drawer}
-        own={form.configs[editing.taskId]} close={close}
-        back={() => setEditingTask(null)}
-        done={(own) => {
-          const configs = { ...form.configs };
-          if (hasOwn(own)) configs[editing.taskId] = own; else delete configs[editing.taskId];
-          change({ configs }); setEditingTask(null);
-        }} />
+      <PlanTaskSteps key={stepsTask.taskId} account={account} plan={plan} detail={stepsTask} planName={form.name || "新建计划"} drawer={drawer}
+        own={form.configs[stepsTask.taskId]} close={close} back={() => setStepsOf(null)} />
     );
   }
 
@@ -318,7 +319,6 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       return { ...now, tasks, configs: configs ? { ...now.configs, [tid]: configs } : now.configs };
     }) } });
   };
-  const follow = (tid: string) => { const configs = { ...form.configs }; delete configs[tid]; change({ configs }); };
   const last = plan ? planLast(plan, data.jobs, data.devices) : null;
   const next = planNext(plan);
   const unpicked = (game?.tasks ?? []).filter((task) => !form.tasks.includes(task.taskId));
@@ -365,27 +365,18 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
     {form.tasks.map((tid, idx) => {
       const task = taskMap.get(tid);
       if (!task) return null;
-      const own = form.configs[tid];
+      const open = openPanels.includes(tid);
       return (
-        <Row key={tid}>
-          <span className={`${ui.tiny} ${ui.mono}`}>#{idx + 1}</span>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: "block", fontWeight: 500 }}>{task.name}</span>
-            {hasOwn(own) ? (
-              <span className={s.followLine}>
-                <Tag>本计划单独改</Tag>
-                <span className={`${ui.tiny} ${s.ellipsis}`}>{ownText(task, own)}</span>
-                <button type="button" className={s.configLink} onClick={() => follow(tid)}>改回账号设置</button>
-              </span>
-            ) : <span className={s.followLine}><Tag>用账号设置</Tag></span>}
-          </span>
-          <button type="button" className={s.configLink} onClick={() => setEditingTask(tid)}>改参数 ›</button>
-          <span className={s.orderButtons}>
-            <button type="button" className={s.orderButton} aria-label={`${task.name}上移`} title="上移" disabled={idx === 0} onClick={() => move(idx, -1)}>↑</button>
-            <button type="button" className={s.orderButton} aria-label={`${task.name}下移`} title="下移" disabled={idx === form.tasks.length - 1} onClick={() => move(idx, 1)}>↓</button>
-          </span>
-          <Button small variant="danger" onClick={() => removeTask(idx)}>移除</Button>
-        </Row>
+        <PlanTaskPanel key={tid} account={account} task={task} own={form.configs[tid]} open={open}
+          toggle={() => setOpenPanels((now) => open ? now.filter((id) => id !== tid) : [...now, tid])}
+          setOwn={(own) => setOwn(tid, own)} steps={() => setStepsOf(tid)}
+          tools={<>
+            <span className={s.orderButtons}>
+              <button type="button" className={s.orderButton} aria-label={`${task.name}上移`} title="上移" disabled={idx === 0} onClick={() => move(idx, -1)}>↑</button>
+              <button type="button" className={s.orderButton} aria-label={`${task.name}下移`} title="下移" disabled={idx === form.tasks.length - 1} onClick={() => move(idx, 1)}>↓</button>
+            </span>
+            <Button small variant="danger" onClick={() => removeTask(idx)}>移除</Button>
+          </>} />
       );
     })}
     {unpicked.length > 0 && (
@@ -470,7 +461,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
 
   return (
     <>
-      <Breadcrumb items={[["账号与计划", paths.accounts], [account.name, paths.account(account.id)], [plan?.name ?? preset?.name ?? "新建计划", null]]} />
+      <Breadcrumb items={[["计划", paths.accounts], [account.name, paths.account(account.id)], [plan?.name ?? preset?.name ?? "新建计划", null]]} />
       <PageHeader title={title} aside={runNow} />
       {staleLine}
       {lastLine}
@@ -516,81 +507,85 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   );
 }
 
-/**
- * One task's settings inside the plan editor. It starts from the account's settings (task default ⊕ the account's saved
- * values) with the plan's own changes on top; 确定 keeps only what differs from the account as the plan's own, and
- * 改回账号设置 puts the account's values back. Nothing is saved here: 保存计划 does it.
- */
-function PlanTaskEditor({ account, plan, detail, planName, own, drawer, back, done, close }: {
-  account: GameAccount; plan: Plan | null; detail: GameTask; planName: string; own?: Record<string, unknown>; drawer?: boolean;
-  back: () => void; done: (own: Record<string, unknown>) => void; close: () => void;
-}) {
-  const fields = detail.fieldsSchema ?? [];
-  const [accountValues, setAccountValues] = useState<Record<string, unknown> | null>(null);
-  const [values, setValues] = useState<Record<string, unknown>>({});
-  const [start, setStart] = useState("");
-  const [tab, setTab] = useState<"config" | "steps">("config");
+/** The account's saved values for [detail], or {} when they can't be read. */
+function useAccountValues(account: GameAccount, detail: GameTask, load: boolean): Record<string, unknown> | null {
+  const [values, setValues] = useState<Record<string, unknown> | null>(null);
   useEffect(() => {
+    if (!load || values !== null) return;
     let alive = true;
-    const begin = (saved: Record<string, unknown>) => {
-      if (!alive) return;
-      const first = resolveTaskDefaults(detail, { ...saved, ...(own ?? {}) });
-      setAccountValues(saved); setValues(first); setStart(JSON.stringify(first));
-    };
-    api<ConfigView>(`/api/accounts/${enc(account.id)}/configs/${enc(detail.targetId)}/${enc(detail.taskId)}`).then((cfg) => begin(cfg.values)).catch(() => begin({}));
+    api<ConfigView>(`/api/accounts/${enc(account.id)}/configs/${enc(detail.targetId)}/${enc(detail.taskId)}`)
+      .then((cfg) => { if (alive) setValues(cfg.values); }).catch(() => { if (alive) setValues({}); });
     return () => { alive = false; };
-  }, [account.id, detail.targetId, detail.taskId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dirty = accountValues !== null && JSON.stringify(values) !== start;
-  useLeaveGuard(dirty);
-  const base = resolveTaskDefaults(detail, accountValues ?? {});
+  }, [account.id, detail.targetId, detail.taskId, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  return values;
+}
+
+/**
+ * One task of a plan as a folding panel: the head names it (and 单独改 when the plan changed something), 步骤 opens the
+ * step list; open, it shows the settings. They start from the account's settings with the plan's own changes on top,
+ * and only what differs from the account is kept as the plan's own. Nothing is saved here: 保存计划 does it.
+ */
+function PlanTaskPanel({ account, task, own, open, toggle, setOwn, steps, tools }: {
+  account: GameAccount; task: GameTask; own?: Record<string, unknown>; open: boolean; toggle: () => void;
+  setOwn: (own: Record<string, unknown>) => void; steps: () => void; tools: ReactNode;
+}) {
+  const fields = task.fieldsSchema ?? [];
+  const saved = useAccountValues(account, task, open);
+  const base = resolveTaskDefaults(task, saved ?? {});
+  const values = resolveTaskDefaults(task, { ...(saved ?? {}), ...(own ?? {}) });
   const differs = (shown: Record<string, unknown>) => {
     const visible = new Set(fields.filter((def) => settingVisible(def, shown)).map((def) => def.id));
     return Object.fromEntries(Object.entries(shown).filter(([id, value]) => value !== undefined && visible.has(id) && JSON.stringify(value) !== JSON.stringify(base[id])));
   };
-  const following = accountValues !== null && !hasOwn(differs(values));
-  const stepHref = (sid: string) => paths.taskStep(detail.targetId, detail.taskId, sid, plan ? { accountId: account.id, planId: plan.id } : { accountId: account.id });
-  const goBack = () => leave(back, dirty);
+  const changed = hasOwn(own);
+  const bodyId = `plan-task-${task.taskId}`;
+  return (
+    <div className={s.taskPanel} data-open={open || undefined}>
+      <div className={s.taskPanelHead}>
+        <button type="button" className={s.taskPanelToggle} aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
+          <span className={s.taskPanelChevron} aria-hidden="true">›</span>
+          <span className={s.taskPanelName}>{task.name}</span>
+          {changed && <Tag>单独改</Tag>}
+          {!open && changed && <span className={`${ui.tiny} ${s.ellipsis}`}>{ownText(task, own!)}</span>}
+        </button>
+        <button type="button" className={s.configLink} onClick={steps}>步骤 ›</button>
+        {tools}
+      </div>
+      {open && (
+        <div id={bodyId} className={s.taskPanelBody}>
+          {saved === null ? <Loading />
+            : fields.length === 0 ? <p className={ui.tiny}>没有参数</p>
+            : <StepGroupedFieldsets flat bare detail={task} fields={fields} values={values} change={(id, next) => setOwn(differs({ ...values, [id]: next }))} />}
+          {changed && <button type="button" className={s.configLink} onClick={() => setOwn({})}>改回账号设置</button>}
+        </div>
+      )}
+    </div>
+  );
+}
 
-  const state = accountValues !== null && (
-    <p className={s.followLine}>
-      {following ? <Tag>用账号设置</Tag> : <Tag>本计划单独改</Tag>}
-      <span className={ui.tiny}>{following ? "改这里只影响本计划" : "只在本计划生效"}</span>
-    </p>
-  );
-  const content = accountValues === null ? <Loading card /> : (
-    <>
-      <SegmentTabs label="任务内容" value={tab} onChange={setTab}
-        items={[["config", `参数（${fields.length}）`], ["steps", `步骤（${detail.stepDetails?.length ?? detail.steps.length}）`]]} />
-      {tab === "steps" ? <TaskStepsList detail={detail} values={values} stepHref={stepHref} />
-        : fields.length === 0 ? <Card><Empty>没有参数</Empty></Card>
-        : <StepGroupedFieldsets detail={detail} fields={fields} values={values} change={(id, next) => setValues((prev) => ({ ...prev, [id]: next }))} stepHref={stepHref} />}
-    </>
-  );
-  const buttons = (
-    <>
-      <Button onClick={() => setValues(base)} disabled={accountValues === null || following}>改回账号设置</Button>
-      <span style={{ flex: 1 }} />
-      <Button onClick={goBack}>返回</Button>
-      <Button variant="primary" disabled={accountValues === null} onClick={() => done(differs(values))} style={drawer ? undefined : { flex: "1 1 120px" }}>确定</Button>
-    </>
-  );
-  const crumb = <button type="button" className={s.backLink} onClick={goBack}>‹ {planName}</button>;
+/** A plan's task as its list of steps, each marked 执行 or 跳过 with the values this plan would run it with. */
+function PlanTaskSteps({ account, plan, detail, planName, own, drawer, back, close }: {
+  account: GameAccount; plan: Plan | null; detail: GameTask; planName: string; own?: Record<string, unknown>; drawer?: boolean;
+  back: () => void; close: () => void;
+}) {
+  const saved = useAccountValues(account, detail, true);
+  const values = resolveTaskDefaults(detail, { ...(saved ?? {}), ...(own ?? {}) });
+  const stepHref = (sid: string) => paths.taskStep(detail.targetId, detail.taskId, sid, plan ? { accountId: account.id, planId: plan.id } : { accountId: account.id });
+  const content = saved === null ? <Loading card /> : <TaskStepsList detail={detail} values={values} stepHref={stepHref} />;
+  const crumb = <button type="button" className={s.backLink} onClick={back}>‹ {planName}</button>;
   if (drawer) {
     return (
       <>
-        <DrawerHead title={detail.name} onClose={close} />
-        <DrawerBody>{crumb}{state}{content}</DrawerBody>
-        <DrawerFoot>{buttons}</DrawerFoot>
+        <DrawerHead title={`${detail.name} · 步骤`} onClose={close} />
+        <DrawerBody>{crumb}{content}</DrawerBody>
       </>
     );
   }
   return (
     <>
       {crumb}
-      <PageHeader title={detail.name} subtitle={planName} />
-      {state}
+      <PageHeader title={`${detail.name} · 步骤`} subtitle={planName} />
       {content}
-      <FootBar>{buttons}</FootBar>
     </>
   );
 }

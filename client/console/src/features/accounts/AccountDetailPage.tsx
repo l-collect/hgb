@@ -26,7 +26,7 @@ export function AccountDetailPage({ id, tab }: { id: string; tab: Tab }) {
   const [now, tone] = accountNow(account, data);
   return (
     <>
-      <Breadcrumb items={[["账号与计划", paths.accounts], [account.name, null]]} />
+      <Breadcrumb items={[["计划", paths.accounts], [account.name, null]]} />
       <header className={s.header}>
         <h1 className={s.title}>{account.name} · 账号设置</h1>
         <Pill tone={tone} live className={s.headPill}>{now}</Pill>
