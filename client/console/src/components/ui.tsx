@@ -312,7 +312,7 @@ export function Stepper({ value: given, onChange, label, min, max, step = 1, uni
 export function CardHead({ title, aside, soft, id }: { title: ReactNode; aside?: ReactNode; soft?: boolean; id?: string }) {
   return <div className={join(s.cardHead, soft && s.cardHeadSoft)}><h2 id={id}>{title}</h2>{aside}</div>;
 }
-/** The bar of buttons fixed at the bottom of a detail page (默认 / 保存 / ▶ 保存并开跑). */
+/** The bar of buttons fixed at the bottom of a detail page (默认 / ▶ 开跑). */
 export function FootBar({ children }: { children: ReactNode }) { return <div className={s.footBar} data-footbar="">{children}</div>; }
 
 export function Breadcrumb({ items }: { items: [string, string | null][] }) {

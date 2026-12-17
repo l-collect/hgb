@@ -4,6 +4,8 @@
 .more { display: flex; justify-content: center; padding: var(--space-2); }
 .sideHead { display: flex; align-items: center; gap: var(--space-2); min-height: 52px; padding: 8px var(--space-4); border-bottom: 1px solid var(--color-line); }
 .sideHead b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sideClose { width: 32px; height: 32px; margin-right: -6px; border: 0; border-radius: var(--radius-md); background: none; color: var(--color-muted); font-size: 20px; line-height: 1; }
+.sideClose:hover { background: var(--color-sunken); color: var(--color-ink); }
 .sideBody { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-4); }
 /* Why it stopped, coloured by how it ended (format.ts STATE_TONES). */
 .why { padding: 10px 12px; border-radius: var(--radius-lg); border: 0; background: var(--color-surface); box-shadow: var(--shadow-sm); color: var(--color-warn); font-size: var(--text-sm); overflow-wrap: anywhere; }

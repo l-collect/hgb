@@ -83,6 +83,7 @@ export function RunsDesk({ accountId: followed }: { accountId?: string } = {}) {
     const next = new URLSearchParams(query); next.set("job", job.id);
     navigate(`${paths.devices}?${next}`, { replace: true });
   };
+  const shut = () => { const next = new URLSearchParams(query); next.delete("job"); const rest = next.toString(); navigate(rest ? `${paths.devices}?${rest}` : paths.devices, { replace: true }); };
   const sortBy = (column: Column) => setSort(sort?.[0] === column ? (sort[1] === -1 ? [column, 1] : null) : [column, -1]);
   const accounts = data.accounts;
 
@@ -129,12 +130,12 @@ export function RunsDesk({ accountId: followed }: { accountId?: string } = {}) {
       </Card>
     </section>
   );
-  if (!desk) return table;
+  if (!desk || !chosen) return table;
   return (
     <div className={join(d.colsMain, d.colsMainWide)}>
       {table}
       <aside className={d.side} aria-label="战报详情">
-        {selected ? <JobSide key={selected.id} job={selected} />
+        {selected ? <JobSide key={selected.id} job={selected} close={shut} />
           : <Card><Empty>{chosen && picked.state === "missing" ? "找不到这条战报" : chosen && picked.state === "loading" ? "读取中…" : "点一行看详情"}</Empty></Card>}
       </aside>
     </div>
@@ -145,7 +146,7 @@ export function RunsDesk({ accountId: followed }: { accountId?: string } = {}) {
  * A run beside the table: how it ended and why, the screen it stopped on, and what can be done with it now. A developer
  * also gets 详情 (the run's page with every step) and, when it failed or waits on a check, 去改这一步.
  */
-function JobSide({ job }: { job: Job }) {
+function JobSide({ job, close }: { job: Job; close: () => void }) {
   const { data } = useConsole();
   const again = useAction();
   const [label, tone] = jobStatus(job, data.devices);
@@ -156,9 +157,16 @@ function JobSide({ job }: { job: Job }) {
   const accountExists = data.accounts.some((item) => item.id === job.accountId);
   const developer = useDeveloper();
   const stop = useStop(job, developer);
+  // Esc closes it, as the plan editor beside its list does; Esc typed in a field stays there.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) close(); };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [close]);
   return (
     <Card flush as="article" aria-label="战报详情">
-      <div className={s.sideHead}><b>{job.taskName}{job.accountName ? ` · ${job.accountName}` : ""}</b><Pill tone={tone}>{label}</Pill></div>
+      <div className={s.sideHead}><b>{job.taskName}{job.accountName ? ` · ${job.accountName}` : ""}</b><Pill tone={tone}>{label}</Pill>
+        <button type="button" className={s.sideClose} aria-label="关闭详情" title="关闭（Esc）" onClick={close}>×</button></div>
       <div className={s.sideBody}>
         <span className={ui.tiny}>{[shortTime(job.createdAt), jobPlace(job, data.devices), job.planName].filter(Boolean).join(" · ")}</span>
         {job.detail && (failed || job.state === "SKIPPED" || job.state === "CANCELLED") && <p className={`${s.why} ${s[`why_${why || "neutral"}`] ?? ""}`}>{pageWords(job.detail)}</p>}
