@@ -161,6 +161,12 @@
 .taskPanel[data-dragging] .dragHandle { cursor: grabbing; }
 .removeTask { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--color-muted); }
 .removeTask:hover { background: var(--color-sunken); color: var(--color-danger); }
+.removeTask { display: grid; place-items: center; }
+/* 鼠标：把手和移除平时收起，指到这一行或键盘聚焦时出现；手机：把手常显，移除靠右滑 */
+@media (hover: hover) and (pointer: fine) {
+  .dragHandle, .removeTask { opacity: 0; transition: opacity .12s; }
+  .taskPanelHead:hover .dragHandle, .taskPanelHead:hover .removeTask, .taskPanelHead:focus-within .dragHandle, .taskPanelHead:focus-within .removeTask, .taskPanel[data-dragging] .dragHandle { opacity: 1; }
+}
 @media (pointer: coarse) { .removeTask { display: none; } }
 .taskPanelHead { position: relative; display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 4px; min-height: 52px; background: var(--color-surface); touch-action: pan-y; transition: transform .18s; }
 .taskPanelHead[data-swiping] { transition: none; }

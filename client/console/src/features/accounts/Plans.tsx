@@ -394,11 +394,12 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
           toggle={() => setOpenPanels((now) => open ? now.filter((id) => id !== tid) : [...now, tid])}
           setOwn={(own) => setOwn(tid, own)} steps={() => setStepsOf(tid)} remove={() => removeTask(idx)}
           handle={
-            <button type="button" className={s.dragHandle} aria-label={`拖动排序：${task.name}（也可用上下方向键）`} title="拖动排序"
+            <button type="button" className={s.dragHandle} aria-label={`拖动排序：${task.name}（上下键移动，Delete 移除）`} title="拖动排序"
               onPointerDown={(e) => startDrag(tid, e)}
               onKeyDown={(e) => {
                 if (e.key === "ArrowUp" && idx > 0) { e.preventDefault(); move(idx, -1); }
                 if (e.key === "ArrowDown" && idx < form.tasks.length - 1) { e.preventDefault(); move(idx, 1); }
+                if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeTask(idx); }
               }}>⋮⋮</button>
           } />
       );
@@ -577,7 +578,9 @@ function PlanTaskPanel({ account, task, own, open, dragging, toggle, setOwn, ste
           {!open && changed && <span className={`${ui.tiny} ${s.ellipsis}`}>{ownText(task, own!)}</span>}
         </button>
         <button type="button" className={s.configLink} onClick={steps}>步骤 ›</button>
-        <button type="button" className={s.removeTask} aria-label={`移除${task.name}`} title="移除（手机上右滑也能移除）" onClick={remove}>✕</button>
+        <button type="button" className={s.removeTask} aria-label={`移除${task.name}`} title="移除（可撤销）" onClick={remove}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+        </button>
       </div>
       {open && (
         <div id={bodyId} className={s.taskPanelBody}>
@@ -603,7 +606,8 @@ function useSwipeRight(onRemove: () => void) {
   const swallow = useRef(false);
   const bind = {
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || (e.target as HTMLElement).closest(`.${s.dragHandle}`)) return;
+      // A swipe is a finger's gesture; with a mouse the row's own buttons do it.
+      if (e.pointerType !== "touch" || (e.target as HTMLElement).closest(`.${s.dragHandle}`)) return;
       start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, swiping: false };
     },
     onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
