@@ -86,7 +86,7 @@ export function RunTaskRows({
               <Note note={notes[task.taskId]} />
             </Link>
             {locked ? <ProLockButton name={`切号运行${task.name}`} />
-              : <Button small variant="primary" aria-label={`运行${task.name}`} title={blocked ? "先添加账号和设备" : "运行"} disabled={busy !== null || blocked} onClick={() => onRun(task)}>▶</Button>}
+              : <Button small aria-label={`运行${task.name}`} title={blocked ? "先添加账号和设备" : "运行"} disabled={busy !== null || blocked} onClick={() => onRun(task)}>▶</Button>}
           </div>
         );
       })}

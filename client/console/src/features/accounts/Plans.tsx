@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { api, enc } from "../../api/client";
 import { settingVisible, type ConfigView, type CoopMode, type Device, type Game, type GameAccount, type GameTask, type Job, type Plan, type PlanSave, type PresetPlan } from "../../api/types";
 import { Breadcrumb, Button, Card, CardHead, Check, Empty, FootBar, join, LiveSwitch, Loading, PageHeader, Pill, Popover, Row, Stepper, ui, Tag } from "../../components/ui";
@@ -235,7 +235,9 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   const ours = useRef<number | null>(null);
   const enabled = plan?.enabled ?? true;
   const dirty = formKey(form) !== formKey(loaded.form);
-  useLeaveGuard(dirty);
+  // A plan that exists saves itself a moment after each change; a new one (or a preset not yet taken) waits for 保存计划.
+  const auto = plan !== null;
+  useLeaveGuard(dirty && !auto);
   const flip = <T,>(list: T[], item: T, on: boolean) => on ? (list.includes(item) ? list : [...list, item]) : list.filter((x) => x !== item);
   const taskMap = new Map((game?.tasks ?? []).map((t) => [t.taskId, t]));
 
@@ -263,7 +265,8 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       jitterMinutes: Number(form.jitter ?? 0),
       coopMode: form.coop,
       coopPartnerIds: form.coop === "custom" ? peerAccounts.filter((a) => form.partners.includes(a.id)).map((a) => a.id).slice(0, 2) : [],
-      enabled, revision: plan?.revision ?? 0,
+      // Our own last save may be newer than the plan pushed back so far.
+      enabled, revision: Math.max(plan?.revision ?? 0, ours.current ?? 0),
       // Only what the plan changed; a task left out follows the account.
       // Numbers kept as text by an older save ("10") go back as numbers.
       taskConfigs: Object.fromEntries(Object.entries(form.configs).filter(([tid, values]) => form.tasks.includes(tid) && hasOwn(values))
@@ -277,6 +280,27 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       return saved;
     } finally { saving.current = false; }
   };
+  const [autoState, setAutoState] = useState<{ state: "saving" | "saved" | "error"; text?: string } | null>(null);
+  const persistRef = useRef(persist); persistRef.current = persist;
+  const formRef = useRef(form); formRef.current = form;
+  const pending = useRef(false); pending.current = auto && dirty && !stale;
+  const saveNow = async (): Promise<void> => {
+    if (saving.current) { setTimeout(() => void saveNow(), 400); return; }
+    const snapshot = formRef.current;
+    setAutoState({ state: "saving" });
+    try {
+      const saved = await persistRef.current();
+      setLoaded({ form: snapshot, revision: saved?.revision ?? 0 });
+      setAutoState({ state: "saved" });
+    } catch (error) { setAutoState({ state: "error", text: (error as Error).message }); }
+  };
+  useEffect(() => {
+    if (!pending.current) return;
+    const timer = setTimeout(() => void saveNow(), 700);
+    return () => clearTimeout(timer);
+  }, [formKey(form), stale]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Closed (or switched to another plan) within that moment: the last change is still saved.
+  useEffect(() => () => { if (pending.current) void persistRef.current().catch(() => {}); }, []);
   const submit = () => run(async () => {
     await persist();
     toast("已保存", { tone: "ok" });
@@ -306,6 +330,28 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
     );
   }
 
+  // Drag by the handle: the task moves to wherever the pointer is among the panels, live.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const startDrag = (tid: string, e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget; handle.setPointerCapture(e.pointerId);
+    setDragging(tid);
+    const onMove = (ev: PointerEvent) => {
+      const panels = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-task]") ?? [])];
+      let to = panels.findIndex((el) => ev.clientY < el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2);
+      if (to < 0) to = panels.length - 1;
+      setForm((now) => {
+        const from = now.tasks.indexOf(tid);
+        if (from < 0 || from === to) return now;
+        const tasks = [...now.tasks]; tasks.splice(from, 1); tasks.splice(to, 0, tid);
+        return { ...now, tasks };
+      });
+    };
+    const onUp = () => { setDragging(null); handle.removeEventListener("pointermove", onMove); handle.removeEventListener("pointerup", onUp); handle.removeEventListener("pointercancel", onUp); };
+    handle.addEventListener("pointermove", onMove); handle.addEventListener("pointerup", onUp); handle.addEventListener("pointercancel", onUp);
+  };
   const move = (idx: number, by: -1 | 1) => {
     const tasks = [...form.tasks]; const [item] = tasks.splice(idx, 1); tasks.splice(idx + by, 0, item); change({ tasks });
   };
@@ -362,23 +408,27 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   const tasksCard = (
     <Card flush as="section">
     <CardHead title="执行任务" aside={<span className={ui.tiny}>{form.tasks.length} 项</span>} />
+    <div ref={listRef}>
     {form.tasks.map((tid, idx) => {
       const task = taskMap.get(tid);
       if (!task) return null;
       const open = openPanels.includes(tid);
       return (
-        <PlanTaskPanel key={tid} account={account} task={task} own={form.configs[tid]} open={open}
+        <PlanTaskPanel key={tid} account={account} task={task} own={form.configs[tid]} open={open} dragging={dragging === tid}
           toggle={() => setOpenPanels((now) => open ? now.filter((id) => id !== tid) : [...now, tid])}
-          setOwn={(own) => setOwn(tid, own)} steps={() => setStepsOf(tid)}
-          tools={<>
-            <span className={s.orderButtons}>
-              <button type="button" className={s.orderButton} aria-label={`${task.name}上移`} title="上移" disabled={idx === 0} onClick={() => move(idx, -1)}>↑</button>
-              <button type="button" className={s.orderButton} aria-label={`${task.name}下移`} title="下移" disabled={idx === form.tasks.length - 1} onClick={() => move(idx, 1)}>↓</button>
-            </span>
-            <Button small variant="danger" onClick={() => removeTask(idx)}>移除</Button>
-          </>} />
+          setOwn={(own) => setOwn(tid, own)} steps={() => setStepsOf(tid)} remove={() => removeTask(idx)}
+          handle={
+            <button type="button" className={s.dragHandle} aria-label={`拖动排序：${task.name}（上下键移动，Delete 移除）`} title="拖动排序"
+              onPointerDown={(e) => startDrag(tid, e)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowUp" && idx > 0) { e.preventDefault(); move(idx, -1); }
+                if (e.key === "ArrowDown" && idx < form.tasks.length - 1) { e.preventDefault(); move(idx, 1); }
+                if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeTask(idx); }
+              }}>⋮⋮</button>
+          } />
       );
     })}
+    </div>
     {unpicked.length > 0 && (
       adding ? unpicked.map((task) => (
         <Row key={task.taskId}>
@@ -408,7 +458,8 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   );
   const status = (
     <span role="status" className={message && !message.ok ? s.statusBad : ui.tiny} style={{ flex: 1, minWidth: 0, whiteSpace: "normal", fontSize: 13 }}>
-      {message && !message.ok ? message.text : dirty ? "未保存" : ""}
+      {auto ? (autoState?.state === "error" ? <span className={s.statusBad}>{autoState.text}</span> : autoState?.state === "saving" || (dirty && !stale) ? "保存中…" : autoState?.state === "saved" ? "已自动保存" : "改动会自动保存")
+        : message && !message.ok ? message.text : dirty ? "未保存" : ""}
     </span>
   );
 
@@ -452,8 +503,10 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
         <DrawerFoot>
           {plan && <Button variant="danger" onClick={remove}>{preset ? "重置" : "删除"}</Button>}
           {status}
-          <Button onClick={close}>取消</Button>
-          <Button variant="primary" onClick={submit} disabled={busy}>保存计划</Button>
+          {auto ? <Button onClick={close}>完成</Button> : <>
+            <Button onClick={close}>取消</Button>
+            <Button variant="primary" onClick={submit} disabled={busy}>{preset ? "保存并启用" : "保存计划"}</Button>
+          </>}
         </DrawerFoot>
       </>
     );
@@ -501,7 +554,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       <FootBar>
         {plan && <Button variant="danger" onClick={remove}>{preset ? "重置" : "删除"}</Button>}
         {status}
-        <Button variant="primary" onClick={submit} disabled={busy} style={{ flex: "1 1 160px" }}>保存计划</Button>
+        {!auto && <Button variant="primary" onClick={submit} disabled={busy} style={{ flex: "1 1 160px" }}>{preset ? "保存并启用" : "保存计划"}</Button>}
       </FootBar>
     </>
   );
@@ -525,10 +578,11 @@ function useAccountValues(account: GameAccount, detail: GameTask, load: boolean)
  * step list; open, it shows the settings. They start from the account's settings with the plan's own changes on top,
  * and only what differs from the account is kept as the plan's own. Nothing is saved here: 保存计划 does it.
  */
-function PlanTaskPanel({ account, task, own, open, toggle, setOwn, steps, tools }: {
-  account: GameAccount; task: GameTask; own?: Record<string, unknown>; open: boolean; toggle: () => void;
-  setOwn: (own: Record<string, unknown>) => void; steps: () => void; tools: ReactNode;
+function PlanTaskPanel({ account, task, own, open, dragging, toggle, setOwn, steps, remove, handle }: {
+  account: GameAccount; task: GameTask; own?: Record<string, unknown>; open: boolean; dragging: boolean; toggle: () => void;
+  setOwn: (own: Record<string, unknown>) => void; steps: () => void; remove: () => void; handle: ReactNode;
 }) {
+  const swipe = useSwipeRight(remove);
   const fields = task.fieldsSchema ?? [];
   const saved = useAccountValues(account, task, open);
   const base = resolveTaskDefaults(task, saved ?? {});
@@ -540,8 +594,10 @@ function PlanTaskPanel({ account, task, own, open, toggle, setOwn, steps, tools 
   const changed = hasOwn(own);
   const bodyId = `plan-task-${task.taskId}`;
   return (
-    <div className={s.taskPanel} data-open={open || undefined}>
-      <div className={s.taskPanelHead}>
+    <div className={s.taskPanel} data-task={task.taskId} data-open={open || undefined} data-dragging={dragging || undefined}>
+      <div className={s.swipeBack} aria-hidden="true" style={{ opacity: Math.min(1, swipe.offset / SWIPE_REMOVE) }}>移除</div>
+      <div className={s.taskPanelHead} {...swipe.bind} style={swipe.offset ? { transform: `translateX(${swipe.offset}px)` } : undefined} data-swiping={swipe.active || undefined}>
+        {handle}
         <button type="button" className={s.taskPanelToggle} aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
           <span className={s.taskPanelChevron} aria-hidden="true">›</span>
           <span className={s.taskPanelName}>{task.name}</span>
@@ -549,7 +605,9 @@ function PlanTaskPanel({ account, task, own, open, toggle, setOwn, steps, tools 
           {!open && changed && <span className={`${ui.tiny} ${s.ellipsis}`}>{ownText(task, own!)}</span>}
         </button>
         <button type="button" className={s.configLink} onClick={steps}>步骤 ›</button>
-        {tools}
+        <button type="button" className={s.removeTask} aria-label={`移除${task.name}`} title="移除（可撤销）" onClick={remove}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+        </button>
       </div>
       {open && (
         <div id={bodyId} className={s.taskPanelBody}>
@@ -561,6 +619,45 @@ function PlanTaskPanel({ account, task, own, open, toggle, setOwn, steps, tools 
       )}
     </div>
   );
+}
+
+const SWIPE_REMOVE = 110;
+/**
+ * Swipe a row to the right to remove it: it follows the finger, and let go past [SWIPE_REMOVE] px it is removed (the
+ * caller offers 撤销). A vertical move is left to the page's scroll; a swipe swallows the click that ends it.
+ */
+function useSwipeRight(onRemove: () => void) {
+  const [offset, setOffset] = useState(0);
+  const [active, setActive] = useState(false);
+  const start = useRef<{ x: number; y: number; id: number; swiping: boolean } | null>(null);
+  const swallow = useRef(false);
+  const bind = {
+    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      // A swipe is a finger's gesture; with a mouse the row's own buttons do it.
+      if (e.pointerType !== "touch" || (e.target as HTMLElement).closest(`.${s.dragHandle}`)) return;
+      start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, swiping: false };
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const at = start.current;
+      if (!at || at.id !== e.pointerId) return;
+      const dx = e.clientX - at.x; const dy = e.clientY - at.y;
+      if (!at.swiping) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { start.current = null; return; }
+        if (dx < 12 || dx < Math.abs(dy)) return;
+        at.swiping = true; setActive(true); e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      setOffset(Math.max(0, dx));
+    },
+    onPointerUp: () => {
+      const at = start.current; start.current = null;
+      if (!at?.swiping) return;
+      swallow.current = true; setActive(false);
+      if (offset >= SWIPE_REMOVE) onRemove(); else setOffset(0);
+    },
+    onPointerCancel: () => { start.current = null; setActive(false); setOffset(0); },
+    onClickCapture: (e: ReactMouseEvent) => { if (swallow.current) { swallow.current = false; e.preventDefault(); e.stopPropagation(); } },
+  };
+  return { offset, active, bind };
 }
 
 /** A plan's task as its list of steps, each marked 执行 or 跳过 with the values this plan would run it with. */

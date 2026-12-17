@@ -6,11 +6,11 @@ import { Button, ButtonLink, Card, CardHead, Empty, Field, Form, join, Message, 
 import { orToast, useAction } from "../../components/useAction";
 import { toast } from "../../components/Toast";
 import { jobHeadline, jobStatus, shortTime, type Tone } from "../../format";
-import { leave, Link, navigate, paths } from "../../router";
+import { leave, Link, navigate, paths, usePath } from "../../router";
 import { awaitLoginReport, type ConsoleData } from "../../state/console";
 import { useConsole } from "../../state/context";
 import { setCurrentAccount, useCurrentAccountId } from "../../state/currentAccount";
-import { Drawer } from "../../components/Drawer";
+import { SidePane } from "../../components/Drawer";
 import { goPro, ProCount, ProLimitButton, ProLockRow, usePro } from "../../components/Pro";
 import { InstallAppCard } from "../onboarding/Onboarding";
 import { RootBanner, rootDocs } from "../devices/root";
@@ -186,6 +186,9 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
   // Onmyoji accounts are made by reading a phone's login, so there is no 添加 to lock: the chips end with 「＋ · Pro」.
   const moreAccounts = isOnmyoji && accountsFull && <ProLimitButton small text="＋ 更多账号" what="游戏账号" className={s.chipLimit} />;
   const noDevice = data.devices.length === 0;
+  const path = usePath();
+  // 电脑上打开一个计划：左边是这个账号的计划列表（只留时间、名字、开关），右边是编辑器，并排。
+  const editing = wide && drawer && routed ? routed : null;
 
   return (
     <>
@@ -244,6 +247,11 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
               </div>
               {moreAccounts && <div className={s.tableEnd}>{moreAccounts}</div>}
             </Card>
+          ) : editing ? (
+            <div className={s.split}>
+              <PlanTable compact title={editing.name} selected={path} account={editing} game={game} plans={data.plans} jobs={data.jobs} />
+              <SidePane label="编辑计划" onClose={() => navigate(paths.accounts)}>{drawer}</SidePane>
+            </div>
           ) : !activeAccount ? (
             // 全部账号: each account's plans under its name.
             <div className={s.stack}>
@@ -282,7 +290,6 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
           )}
         </>
       )}
-      {wide && drawer && <Drawer label="编辑计划" onClose={() => navigate(paths.accounts)}>{drawer}</Drawer>}
     </>
   );
 }

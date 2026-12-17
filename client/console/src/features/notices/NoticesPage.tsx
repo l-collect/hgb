@@ -26,7 +26,7 @@ export function NoticesPage() {
   const tab = useQuery().get("tab") ?? "log";
   return (
     <>
-      <Breadcrumb items={[["设备与战报", paths.devices], ["通知", null]]} />
+      <Breadcrumb items={[["我的", paths.me], ["通知", null]]} />
       <PageHeader title="通知" />
       <PageTabs label="通知内容" value={tab} tabs={[["log", "事件记录", paths.notices], ["rules", "规则", `${paths.notices}?tab=rules`], ["channels", "渠道", `${paths.notices}?tab=channels`]]} />
       {tab === "rules" ? <Rules /> : tab === "channels" ? <Channels /> : <Log />}

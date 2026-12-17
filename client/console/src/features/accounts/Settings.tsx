@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CONFIG_TONE } from "../../format";
 import { api, ApiFailure, enc } from "../../api/client";
 import { settingVisible, type CloudTask, type ConfigView, type GameAccount, type GameTask, type SettingField, type TaskStepDetail } from "../../api/types";
-import { Button, Card, CardHead, Check, Chips, Choices, Empty, ErrorCard, FootBar, join, Loading, Pill, Row, Stepper, Switch, toNumber, ui } from "../../components/ui";
+import { Button, Card, CardHead, Check, Chips, Choices, Empty, ErrorCard, FootBar, join, Loading, Pill, Row, Stepper, Switch, TextSelect, toNumber, ui } from "../../components/ui";
 import { ask } from "../../components/Confirm";
 import { TimePicker } from "../../components/TimePicker";
 import { useAction } from "../../components/useAction";
 import { toast } from "../../components/Toast";
-import { Link, useLeaveGuard } from "../../router";
+import { Link } from "../../router";
 import { useConsole } from "../../state/context";
+import { setCurrentAccount } from "../../state/currentAccount";
 import s from "./Accounts.module.css";
 
 function compactLabel(label: string): string {
@@ -280,7 +281,6 @@ export function SettingsForm({
   const [newer, setNewer] = useState<ConfigView | null>(null);
   const { busy, message, run } = useAction();
   const path = `/api/accounts/${enc(account.id)}/configs/${enc(task.targetId)}/${enc(task.taskId)}`;
-  useLeaveGuard(dirty);
   const dirtyNow = useRef(dirty); dirtyNow.current = dirty;
   const revision = useRef(-1);
 
@@ -333,7 +333,20 @@ export function SettingsForm({
       throw error;
     }
   };
-  const save = () => run(async () => { await persist(); toast("已保存", { tone: "ok" }); });
+  // Every change saves itself a moment later (and on leaving); ▶ saves first if that moment has not come yet.
+  const [autoState, setAutoState] = useState<"saving" | "saved" | null>(null);
+  const persistRef = useRef(persist); persistRef.current = persist;
+  const pending = useRef(false); pending.current = dirty && !newer;
+  const valuesKey = JSON.stringify(values);
+  useEffect(() => {
+    if (!pending.current) return;
+    const timer = setTimeout(() => {
+      setAutoState("saving");
+      void run(async () => { await persistRef.current(); setAutoState("saved"); });
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [valuesKey, newer]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (pending.current) void persistRef.current()?.catch(() => {}); }, []);
   const saveAndRun = () => run(async () => { if (dirty) await persist(); await onRun?.(); });
 
   const recommended = (fields: SettingField[]) => {
@@ -363,19 +376,22 @@ export function SettingsForm({
   const status = (
     <span role="status" className={newer ? s.statusWarn : message && !message.ok ? s.statusBad : ui.tiny} style={desk ? { whiteSpace: "normal" } : { flex: 1, minWidth: 0, whiteSpace: "normal" }}>
       {newer ? <>已在别处更新 · <button type="button" className={s.configLink} onClick={() => take(newer)}>载入</button></>
-        : message && !message.ok ? message.text : dirty ? "未保存" : ""}
+        : message && !message.ok ? message.text : dirty || autoState === "saving" && busy ? "保存中…" : autoState === "saved" ? "已自动保存" : ""}
     </span>
   );
   const buttons = (
     <>
       <Button small={desk} onClick={resetDefaults} disabled={busy || (!hasAccountOverrides && !dirty)}>恢复默认</Button>
-      <Button small={desk} onClick={save} disabled={busy || !dirty}>保存</Button>
     </>
   );
+  // Which account: picked right here, since ▶ runs on it (the top bar's 全部账号 does not say which).
+  const peers = data.accounts.filter((item) => item.gameId === account.gameId);
   // Whose settings these are: the account's own copy, which every plan uses unless it changes a value for itself.
   const scope = (
     <p className={s.scope}>
-      <b>{account.name}</b>的参数，计划默认也用这份
+      {peers.length > 1
+        ? <TextSelect label="哪个账号的参数" value={account.id} options={peers.map((item): [string, string] => [item.id, item.name])} onChange={(id) => setCurrentAccount(id)} />
+        : <b>{account.name}</b>}的参数 · ▶ 跑在这个账号上
     </p>
   );
   if (desk) {
@@ -383,7 +399,7 @@ export function SettingsForm({
       <>
         <div className={s.deskBar}>
           {head}{status}{buttons}
-          {onRun && (runLocked ?? <Button small variant="primary" onClick={saveAndRun} disabled={busy || runBusy}>▶ 保存并开跑</Button>)}
+          {onRun && (runLocked ?? <Button small variant="primary" onClick={saveAndRun} disabled={runBusy}>▶ 开跑</Button>)}
         </div>
         <div className={s.stack}>
           {scope}
@@ -406,7 +422,7 @@ export function SettingsForm({
       <FootBar>
         {buttons}
         {status}
-        {onRun && (runLocked ?? <Button variant="primary" onClick={saveAndRun} disabled={busy || runBusy} style={{ flex: "1 1 160px" }}>▶ 保存并开跑</Button>)}
+        {onRun && (runLocked ?? <Button variant="primary" onClick={saveAndRun} disabled={runBusy} style={{ flex: "1 1 160px" }}>▶ 开跑</Button>)}
       </FootBar>
     </>
   );

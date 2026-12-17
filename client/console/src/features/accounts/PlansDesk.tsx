@@ -21,7 +21,7 @@ const daysOf = (entry: PlanEntry) => (entry.plan ?? entry.preset)?.days ?? [];
  * the last run and the switch lined up; or 周视图, the week as a grid of the times each plan runs. A row opens the
  * plan in the drawer.
  */
-export function PlanTable({ account, game, plans, jobs, title = "定时计划" }: { account: GameAccount; game?: Game; plans: Plan[]; jobs: Job[]; title?: string }) {
+export function PlanTable({ account, game, plans, jobs, title = "定时计划", compact, selected }: { account: GameAccount; game?: Game; plans: Plan[]; jobs: Job[]; title?: string; compact?: boolean; selected?: string }) {
   const [view, setView] = useState<"list" | "week">("list");
   const entries = planEntries(account, game, plans);
   const enabled = entries.filter((e) => e.plan?.enabled).length;
@@ -32,22 +32,25 @@ export function PlanTable({ account, game, plans, jobs, title = "定时计划" }
     <section className={d.stack} aria-label={title}>
       <div className={d.toolbar}>
         <h2>{title}</h2>
-        <SegmentTabs label="视图" value={view} onChange={setView} items={[["list", "列表"], ["week", "周视图"]]} />
+        {!compact && <SegmentTabs label="视图" value={view} onChange={setView} items={[["list", "列表"], ["week", "周视图"]]} />}
         <PlanCounts enabled={enabled} full={full} used={plans.length} newPlan={() => navigate(paths.planNew(account.id))} />
       </div>
       {entries.length === 0 ? <Card><Empty>还没有计划，点「＋ 新建」</Empty></Card>
-        : view === "list" ? <PlanRows account={account} entries={entries} jobs={jobs} full={full} />
+        : view === "list" || compact ? <PlanRows account={account} entries={entries} jobs={jobs} full={full} compact={compact} selected={selected} />
         : <WeekGrid account={account} entries={entries} jobs={jobs} />}
     </section>
   );
 }
 
-function PlanRows({ account, entries, jobs, full }: { account: GameAccount; entries: PlanEntry[]; jobs: Job[]; full: boolean }) {
+/** [compact]: beside an open plan, only time, name and switch; [selected] is the open plan's address. */
+function PlanRows({ account, entries, jobs, full, compact, selected }: { account: GameAccount; entries: PlanEntry[]; jobs: Job[]; full: boolean; compact?: boolean; selected?: string }) {
+  const cols = compact ? s.colsCompact : s.cols;
   return (
     <Card flush className={d.table} role="table" aria-label="计划">
-      <div className={join(d.trow, d.thead, s.cols)} role="row">
-        <span role="columnheader">时间</span><span role="columnheader">计划</span><span role="columnheader">周期</span>
-        <span role="columnheader" className={s.taskCol}>任务</span><span role="columnheader">下次</span><span role="columnheader">上次</span><span role="columnheader">启用</span>
+      <div className={join(d.trow, d.thead, cols)} role="row">
+        <span role="columnheader">时间</span><span role="columnheader">计划</span>
+        {!compact && <><span role="columnheader">周期</span>
+        <span role="columnheader" className={s.taskCol}>任务</span><span role="columnheader">下次</span><span role="columnheader">上次</span></>}<span role="columnheader">启用</span>
       </div>
       {entries.map((entry) => {
         const source = (entry.plan ?? entry.preset)!;
@@ -56,18 +59,18 @@ function PlanRows({ account, entries, jobs, full }: { account: GameAccount; entr
         const next = entry.plan?.enabled && entry.plan.nextAt ? nextTime(entry.plan.nextAt) : "";
         const href = planHref(account, entry);
         return (
-          <div key={entry.key} role="row" className={join(d.trow, d.clickable, s.cols)} onClick={() => navigate(href)}>
+          <div key={entry.key} role="row" className={join(d.trow, d.clickable, cols, selected?.startsWith(href) && s.selected)} aria-current={selected?.startsWith(href) || undefined} onClick={() => navigate(href)}>
             <b className={join(ui.num, s.time)} role="cell">{clockText(source.minuteOfDay)}</b>
             <span role="cell" className={s.name}>
               <span className={s.nameLine}><Link to={href} className={d.cellLink} onClick={(e) => e.stopPropagation()}>{source.name}</Link>{!entry.preset && <Tag>自建</Tag>}</span>
               <span className={join(ui.tiny, s.taskInName)}>{taskLine(entry) || "未选任务"}</span>
             </span>
-            <span role="cell" className={s.days} aria-label={`周${WEEK.filter((_, i) => days.has(i + 1)).join("")}`}>
+            {!compact && <><span role="cell" className={s.days} aria-label={`周${WEEK.filter((_, i) => days.has(i + 1)).join("")}`}>
               {WEEK.map((label, i) => <span key={label} className={days.has(i + 1) ? `${s.day} ${s.dayOn}` : s.day} aria-hidden="true">{label}</span>)}
             </span>
             <span role="cell" className={join(ui.tiny, s.taskCol)}>{taskLine(entry) || "未选任务"}</span>
             <span role="cell" className={join(ui.tiny, ui.num)}>{next || "—"}</span>
-            <span role="cell" className={ui.tiny}>{last ? <span className={s.last} title={last.detail || undefined}>{shortTime(last.at)} <Pill tone={last.tone}>{last.label}</Pill></span> : "—"}</span>
+            <span role="cell" className={ui.tiny}>{last ? <span className={s.last} title={last.detail || undefined}>{shortTime(last.at)} <Pill tone={last.tone}>{last.label}</Pill></span> : "—"}</span></>}
             <span role="cell" onClick={(e) => e.stopPropagation()}>
               {full && !entry.plan ? <ProLockButton name={`启用${source.name}`} />
                 : <LiveSwitch label={`启用${source.name}`} checked={entry.plan?.enabled ?? false} save={(on) => switchPlan(account, entry, on)} />}

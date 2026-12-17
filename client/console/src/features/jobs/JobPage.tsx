@@ -132,7 +132,7 @@ export function JobPage({ id }: { id: string }) {
   const started = events?.find((event) => event.kind === "step-started")?.at;
   const ended = events?.length ? events[events.length - 1].at : null;
   // Run records are listed on 设备与战报: that is where this page goes back to, whichever device ran it.
-  const crumbs: [string, string | null][] = [["设备与战报", paths.devices], ["战报", null]];
+  const crumbs: [string, string | null][] = [["今天", paths.today], ["战报", null]];
   const toggle = (key: string) => { setAll(false); setOpen((now) => { const next = new Set(now); if (next.has(key)) next.delete(key); else next.add(key); return next; }); };
   const accountExists = data.accounts.some((item) => item.id === job.accountId);
   const waiting = jobWaiting(job, data.devices);
