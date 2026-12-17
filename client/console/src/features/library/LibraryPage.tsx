@@ -305,7 +305,7 @@ function TaskStepDetail({ gameId, taskId, detail, step }: { gameId: string; task
 
   const crumbs: [string, string | null][] = plan && accountId
     ? [
-        ["账号与计划", paths.accounts],
+        ["计划", paths.accounts],
         [plan.name, paths.planEdit(accountId, plan.id)],
         [detail.name, paths.planTaskConfig(accountId, plan.id, taskId)],
         [`步骤 ${step.index}`, null],

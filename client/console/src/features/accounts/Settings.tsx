@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CONFIG_TONE } from "../../format";
 import { api, ApiFailure, enc } from "../../api/client";
 import { settingVisible, type CloudTask, type ConfigView, type GameAccount, type GameTask, type SettingField, type TaskStepDetail } from "../../api/types";
-import { Button, Card, CardHead, Check, Chips, Choices, Empty, ErrorCard, FootBar, Loading, Pill, Row, Stepper, Switch, toNumber, ui } from "../../components/ui";
+import { Button, Card, CardHead, Check, Chips, Choices, Empty, ErrorCard, FootBar, join, Loading, Pill, Row, Stepper, Switch, toNumber, ui } from "../../components/ui";
 import { ask } from "../../components/Confirm";
 import { TimePicker } from "../../components/TimePicker";
 import { useAction } from "../../components/useAction";
@@ -187,7 +187,7 @@ export function groupFields(detail: GameTask | undefined, fields: SettingField[]
 
 /** The 参数 tab: one card per step (grey heading「步骤 1 · 进突破 … 2 项 · 动作 ›」), each setting a row. [idOf] names each card for a jump list. */
 export function StepGroupedFieldsets({
-  detail, fields, values, change, stepHref, idOf,
+  detail, fields, values, change, stepHref, idOf, flat, bare,
 }: {
   detail?: GameTask;
   fields: SettingField[];
@@ -195,14 +195,21 @@ export function StepGroupedFieldsets({
   change: (id: string, val: unknown) => void;
   stepHref?: (stepId: string) => string;
   idOf?: (index: number) => string;
+  /** One plain list, no step cards (a plan's task panel). */
+  flat?: boolean;
+  /** No card around it (already inside one). */
+  bare?: boolean;
 }) {
   const metaById = new Map((detail?.fields ?? []).map((f) => [f.id, f]));
+  const groups: FieldGroup[] = flat
+    ? [{ key: "all", heading: null, fields: fields.filter((def) => settingVisible(def, values)) }]
+    : groupFields(detail, fields, values);
   return (
     <>
-      {groupFields(detail, fields, values).map(({ key: groupKey, step, heading, fields: list }, index) => {
+      {groups.map(({ key: groupKey, step, heading, fields: list }, index) => {
         const count = `${list.length} 项`;
         return (
-          <Card key={groupKey} flush as="section" id={idOf?.(index)} className={idOf ? s.anchored : undefined}>
+          <Card key={groupKey} flush as="section" id={idOf?.(index)} className={join(idOf && s.anchored, bare && s.flatFields)}>
             {heading && (
               <CardHead soft title={heading} aside={step && stepHref
                 ? <Link to={stepHref(step.id)} className={ui.tiny} style={{ textDecoration: "none", whiteSpace: "nowrap" }}>步骤详情 ›</Link>
@@ -268,6 +275,7 @@ export function SettingsForm({
   const [dirty, setDirty] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [showSteps, setShowSteps] = useState(false);
   /** A newer copy saved elsewhere (the App, another tab) while this one has edits; 载入 takes it. */
   const [newer, setNewer] = useState<ConfigView | null>(null);
   const { busy, message, run } = useAction();
@@ -381,13 +389,10 @@ export function SettingsForm({
           {scope}
           {view.fields.length === 0
             ? <Card><Empty>没有参数</Empty></Card>
-            : <StepGroupedFieldsets detail={detail} fields={view.fields} values={values} change={change} stepHref={stepHref} />}
-          {detail && (
-            <section className={s.stack} aria-labelledby="set-steps-h">
-              <h3 id="set-steps-h" className={ui.tiny} style={{ fontWeight: 600, padding: "4px 2px 0" }}>会跑的步骤</h3>
-              <TaskStepsList detail={detail} values={values} stepHref={stepHref ?? (() => "")} />
-            </section>
-          )}
+            : <StepGroupedFieldsets flat detail={detail} fields={view.fields} values={values} change={change} />}
+          {detail && <button type="button" className={s.configLink} style={{ alignSelf: "flex-start" }} aria-expanded={showSteps} onClick={() => setShowSteps(!showSteps)}>
+            {showSteps ? "收起步骤" : `步骤（${detail.stepDetails?.length ?? detail.steps.length}）›`}</button>}
+          {detail && showSteps && <TaskStepsList detail={detail} values={values} stepHref={stepHref ?? (() => "")} />}
         </div>
       </>
     );
@@ -397,7 +402,7 @@ export function SettingsForm({
       {!replace && scope}
       {replace ?? (view.fields.length === 0
         ? <Card><Empty>没有参数</Empty></Card>
-        : <StepGroupedFieldsets detail={detail} fields={view.fields} values={values} change={change} stepHref={stepHref} />)}
+        : <StepGroupedFieldsets flat detail={detail} fields={view.fields} values={values} change={change} />)}
       <FootBar>
         {buttons}
         {status}
