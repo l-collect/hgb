@@ -255,9 +255,11 @@ export function StepGroupedFieldsets({
  * the steps last, on one page.
  */
 export function SettingsForm({
-  account, task, stepHref, onRun, runBusy, runLocked, replace, desk, head,
+  account, task, stepHref, onRun, runBusy, runLocked, replace, desk, head, where,
 }: {
   account: GameAccount;
+  /** Which device ▶ runs on, said beside the account it runs on. */
+  where?: ReactNode;
   task: CloudTask;
   stepHref?: (stepId: string) => string;
   onRun?: () => void | Promise<void>;
@@ -391,7 +393,7 @@ export function SettingsForm({
     <p className={s.scope}>
       {peers.length > 1
         ? <TextSelect label="哪个账号的参数" value={account.id} options={peers.map((item): [string, string] => [item.id, item.name])} onChange={(id) => setCurrentAccount(id)} />
-        : <b>{account.name}</b>}的参数 · ▶ 跑在这个账号上
+        : <b>{account.name}</b>}的参数 · ▶ 跑在这个账号上{where && <> · 设备 {where}</>}
     </p>
   );
   if (desk) {

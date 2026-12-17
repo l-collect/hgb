@@ -25,7 +25,6 @@
 .rulesTitle { font-size: var(--text-lg); font-weight: 600; }
 .rules ul { padding-left: var(--space-5); color: var(--color-muted); display: flex; flex-direction: column; gap: var(--space-1); }
 
-.split { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
 .taskList { flex: 1 1 300px; }
 .taskRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 14px; min-height: 56px; padding: 10px var(--space-4); border-bottom: 1px solid var(--color-line); }
 .taskRow:last-child { border-bottom: 0; }
@@ -182,4 +181,12 @@
 
 /* 电脑：计划列表和编辑器并排 */
 .split { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
-@media (min-width: 1440px) { .split { grid-template-columns: minmax(340px, 440px) minmax(0, 760px); } }
+@media (min-width: 1440px) { .split { grid-template-columns: minmax(340px, 440px) minmax(0, 1fr); } }
+
+/* ＋ 添加任务 picker: search on top, the tasks not in the plan below. */
+.addTask { color: var(--color-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-control); }
+.taskPicker { display: flex; flex-direction: column; gap: var(--space-2); width: 280px; padding: var(--space-2); }
+.taskSearch { height: 36px; width: 100%; }
+.taskOptions { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
+.taskOption { flex-shrink: 0; min-height: 40px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--color-ink); text-align: left; }
+.taskOption:hover, .taskOption:focus-visible { background: var(--color-sunken); }

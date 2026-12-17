@@ -61,15 +61,13 @@ export function TasksDesk({ gameId, taskId }: { gameId?: string; taskId?: string
   const pickers = accounts.length > 0 ? {
     place: <TextSelect label="设备" value={place ? where : ""} onChange={(next) => { setWhere(next); run.clear(); }} options={placeOptions} />,
   } : null;
-  // Two columns (1024–1439): 在哪跑 sits in the title row, where it is seen before ▶; with three it heads the right column.
+  // Two columns (1024–1439): the device is picked in the line under ▶; with three it heads the right column.
   const lockRow = switchLocked ? <ProLockRow compact name="自动切号" label={`切到${account?.name ?? "这个账号"}跑`} /> : null;
   const context = task && <TaskContext game={game} task={task} account={account} plans={data.plans} pickers={desk ? pickers : null} lock={lockRow} />;
 
   return (
     <>
-      <PageHeader title="任务" aside={!desk && pickers ? (
-        <span className={s.pickers} aria-label="在哪跑"><span className={ui.tiny}>在哪跑</span>{pickers.place}</span>
-      ) : undefined} />
+      <PageHeader title="任务" />
       {data.games.length > 1 && <Segments label="游戏" value={game.id} onChange={(id) => leave(() => { setChosenGame(id); run.clear(); navigate(paths.tasks, { force: true }); })} items={data.games.map((item) => [item.id, item.name])} />}
       {data.devices.length === 0 ? <InstallAppCard /> : <RunningHero gameId={game.id} />}
       <div className={join(d.cols, d.cols3)}>
@@ -78,7 +76,7 @@ export function TasksDesk({ gameId, taskId }: { gameId?: string; taskId?: string
         <div className={d.detail}>
           {!task ? <Card><Empty>{taskId ? "没有这个任务" : "没有任务"}</Empty></Card> : (
             <TaskPane key={`${game.id}:${task.taskId}:${account?.id ?? ""}`} game={game} task={task} account={account}
-              note={<Note note={run.notes[task.taskId]} />} runBusy={run.busy !== null} onRun={() => runTask(task)} locked={switchLocked} />
+              note={<Note note={run.notes[task.taskId]} />} runBusy={run.busy !== null} onRun={() => runTask(task)} locked={switchLocked} where={desk ? undefined : pickers?.place} />
           )}
           {!desk && context}
         </div>
@@ -158,8 +156,8 @@ function TaskList({ game, current, account, notes, busy, onRun, locked, blocked 
 }
 
 /** The middle column: the task's name and ★, the bar fixed at the top, the steps to jump to, and every settings card. */
-function TaskPane({ game, task, account, note, runBusy, onRun, locked }: {
-  game: Game; task: GameTask; account?: GameAccount; note: ReactNode; runBusy: boolean; onRun: () => void; locked?: boolean;
+function TaskPane({ game, task, account, note, runBusy, onRun, locked, where }: {
+  game: Game; task: GameTask; account?: GameAccount; note: ReactNode; runBusy: boolean; onRun: () => void; locked?: boolean; where?: ReactNode;
 }) {
   const [favorites, toggleFavorite] = useFavorites();
   const key = favKey(game.id, task.taskId);
@@ -183,8 +181,8 @@ function TaskPane({ game, task, account, note, runBusy, onRun, locked }: {
   }
   return (
     <SettingsForm desk head={head} account={account} task={{ targetId: game.id, taskId: task.taskId, name: task.name }}
-      stepHref={stepHref} runBusy={runBusy} onRun={onRun}
-      runLocked={locked ? <ProLimitButton small text="保存并开跑" what="自动切号" label="切号运行需 Pro，去开通" /> : undefined} />
+      stepHref={stepHref} runBusy={runBusy} onRun={onRun} where={where}
+      runLocked={locked ? <ProLimitButton small text="开跑" what="自动切号" label="切号运行需 Pro，去开通" /> : undefined} />
   );
 }
 

@@ -199,7 +199,7 @@ export function LibraryPage() {
   );
 }
 
-/** Level-2 `/tasks/:gameId/:taskId`: 参数（N）/ 步骤（N）, and 默认 / 保存 / ▶ 保存并开跑 fixed at the bottom. */
+/** Level-2 `/tasks/:gameId/:taskId`: 参数（N）/ 步骤（N）, and 默认 / ▶ 开跑 fixed at the bottom. */
 export function TaskDetailPage({ gameId, taskId }: { gameId: string; taskId: string }) {
   const { data } = useConsole();
   const game = data.games.find((g) => g.id === gameId);
@@ -255,7 +255,7 @@ function TaskDetail({ gameId, taskId, detail }: { gameId: string; taskId: string
       {activeAccount ? (
         <SettingsForm key={`${activeAccount.id}:${taskId}`} account={activeAccount} task={{ targetId: gameId, taskId, name: detail.name }} stepHref={stepUrl}
           replace={tab === "steps" ? steps : undefined} runBusy={busy !== null}
-          runLocked={switchLocked ? <ProLimitButton text="保存并开跑" what="自动切号" label="切号运行需 Pro，去开通" /> : undefined}
+          runLocked={switchLocked ? <ProLimitButton text="开跑" what="自动切号" label="切号运行需 Pro，去开通" /> : undefined}
           onRun={() => run({ targetId: gameId, taskId }, activeAccount.id, null)} />
       ) : tab === "steps" ? steps : (
         <Card><Row><span style={{ flex: 1 }}>先添加账号</span><ButtonLink to={paths.accounts}>＋ 添加账号</ButtonLink></Row></Card>

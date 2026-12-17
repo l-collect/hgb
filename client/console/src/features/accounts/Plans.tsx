@@ -215,6 +215,8 @@ function ownText(detail: GameTask, values: Record<string, unknown>): string {
  */
 function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account: GameAccount; game?: Game; plan: Plan | null; preset: PresetPlan | null; drawer?: boolean; openTask?: string }) {
   const { data } = useConsole();
+  const plansNow = useRef(data.plans);
+  plansNow.current = data.plans;
   const pro = usePro();
   const coopLocked = pro.locked("allowCoopTeam");
   // Free: a plan runs only on an app signed in to its account; switching the app to it first is Pro.
@@ -227,7 +229,6 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   // Each task is a folding panel with its settings inside; 步骤 opens that task's step list.
   const [openPanels, setOpenPanels] = useState<string[]>(() => openTask ? [openTask] : []);
   const [stepsOf, setStepsOf] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
   const [starting, setStarting] = useState(false);
   const { busy, message, run } = useAction();
   const saving = useRef(false);
@@ -301,9 +302,14 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   }, [formKey(form), stale]); // eslint-disable-line react-hooks/exhaustive-deps
   // Closed (or switched to another plan) within that moment: the last change is still saved.
   useEffect(() => () => { if (pending.current) void persistRef.current().catch(() => {}); }, []);
+  // A new plan saved beside the list stays open, so the next change is to it; on a phone it goes back to the list.
   const submit = () => run(async () => {
-    await persist();
+    const saved = await persist();
     toast("已保存", { tone: "ok" });
+    if (drawer && saved) {
+      for (let i = 0; i < 30 && !plansNow.current.some((p) => p.id === saved.id); i++) await new Promise((done) => setTimeout(done, 100));
+      if (plansNow.current.some((p) => p.id === saved.id)) { navigate(paths.planEdit(account.id, saved.id), { force: true }); return; }
+    }
     navigate(paths.accounts, { force: true });
   });
 
@@ -429,15 +435,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       );
     })}
     </div>
-    {unpicked.length > 0 && (
-      adding ? unpicked.map((task) => (
-        <Row key={task.taskId}>
-          <span style={{ flex: 1 }} className={ui.tiny}>{task.name}</span>
-          <Button small onClick={() => change({ tasks: [...form.tasks, task.taskId] })}>＋ 加入</Button>
-        </Row>
-      )).concat(<Row key="__done"><Button variant="link" onClick={() => setAdding(false)}>收起</Button></Row>)
-      : <Row><Button variant="link" onClick={() => setAdding(true)}>＋ 添加任务</Button></Row>
-    )}
+    {unpicked.length > 0 && <Row><TaskPicker tasks={unpicked} add={(id) => change({ tasks: [...form.tasks, id] })} /></Row>}
   </Card>
   );
   const deviceChecks = data.devices.map((device) => <Check key={device.id} label={device.online ? device.name : `${device.name}（离线）`} checked={form.where.includes(device.id)} onChange={(on) => change({ where: flip(form.where, device.id, on) })} />);
@@ -684,5 +682,28 @@ function PlanTaskSteps({ account, plan, detail, planName, own, drawer, back, clo
       <PageHeader title={`${detail.name} · 步骤`} subtitle={planName} />
       {content}
     </>
+  );
+}
+
+/** ＋ 添加任务: a searchable list that stays open, so several tasks go in one after another; Enter takes the first match. */
+function TaskPicker({ tasks, add }: { tasks: GameTask[]; add: (taskId: string) => void }) {
+  const [query, setQuery] = useState("");
+  const words = query.trim().toLowerCase();
+  const shown = words ? tasks.filter((t) => t.name.toLowerCase().includes(words) || t.taskId.toLowerCase().includes(words)) : tasks;
+  return (
+    <Popover label="添加任务" plain role="dialog" trigger={<span className={s.addTask}>＋ 添加任务</span>}>
+      {() => (
+        <div className={s.taskPicker}>
+          <input autoFocus className={s.taskSearch} placeholder="搜索任务" aria-label="搜索任务" value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { e.preventDefault(); add(shown[0].taskId); setQuery(""); } }} />
+          <div className={s.taskOptions} role="listbox" aria-label="任务">
+            {shown.length ? shown.map((task) => (
+              <button key={task.taskId} type="button" role="option" aria-selected={false} className={s.taskOption} onClick={() => add(task.taskId)}>{task.name}</button>
+            )) : <span className={ui.tiny} style={{ padding: "8px 10px" }}>没有匹配的任务</span>}
+          </div>
+        </div>
+      )}
+    </Popover>
   );
 }
