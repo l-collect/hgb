@@ -235,7 +235,9 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   const ours = useRef<number | null>(null);
   const enabled = plan?.enabled ?? true;
   const dirty = formKey(form) !== formKey(loaded.form);
-  useLeaveGuard(dirty);
+  // A plan that exists saves itself a moment after each change; a new one (or a preset not yet taken) waits for 保存计划.
+  const auto = plan !== null;
+  useLeaveGuard(dirty && !auto);
   const flip = <T,>(list: T[], item: T, on: boolean) => on ? (list.includes(item) ? list : [...list, item]) : list.filter((x) => x !== item);
   const taskMap = new Map((game?.tasks ?? []).map((t) => [t.taskId, t]));
 
@@ -263,7 +265,8 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       jitterMinutes: Number(form.jitter ?? 0),
       coopMode: form.coop,
       coopPartnerIds: form.coop === "custom" ? peerAccounts.filter((a) => form.partners.includes(a.id)).map((a) => a.id).slice(0, 2) : [],
-      enabled, revision: plan?.revision ?? 0,
+      // Our own last save may be newer than the plan pushed back so far.
+      enabled, revision: Math.max(plan?.revision ?? 0, ours.current ?? 0),
       // Only what the plan changed; a task left out follows the account.
       // Numbers kept as text by an older save ("10") go back as numbers.
       taskConfigs: Object.fromEntries(Object.entries(form.configs).filter(([tid, values]) => form.tasks.includes(tid) && hasOwn(values))
@@ -277,6 +280,27 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       return saved;
     } finally { saving.current = false; }
   };
+  const [autoState, setAutoState] = useState<{ state: "saving" | "saved" | "error"; text?: string } | null>(null);
+  const persistRef = useRef(persist); persistRef.current = persist;
+  const formRef = useRef(form); formRef.current = form;
+  const pending = useRef(false); pending.current = auto && dirty && !stale;
+  const saveNow = async (): Promise<void> => {
+    if (saving.current) { setTimeout(() => void saveNow(), 400); return; }
+    const snapshot = formRef.current;
+    setAutoState({ state: "saving" });
+    try {
+      const saved = await persistRef.current();
+      setLoaded({ form: snapshot, revision: saved?.revision ?? 0 });
+      setAutoState({ state: "saved" });
+    } catch (error) { setAutoState({ state: "error", text: (error as Error).message }); }
+  };
+  useEffect(() => {
+    if (!pending.current) return;
+    const timer = setTimeout(() => void saveNow(), 700);
+    return () => clearTimeout(timer);
+  }, [formKey(form), stale]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Closed (or switched to another plan) within that moment: the last change is still saved.
+  useEffect(() => () => { if (pending.current) void persistRef.current().catch(() => {}); }, []);
   const submit = () => run(async () => {
     await persist();
     toast("已保存", { tone: "ok" });
@@ -434,7 +458,8 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   );
   const status = (
     <span role="status" className={message && !message.ok ? s.statusBad : ui.tiny} style={{ flex: 1, minWidth: 0, whiteSpace: "normal", fontSize: 13 }}>
-      {message && !message.ok ? message.text : dirty ? "未保存" : ""}
+      {auto ? (autoState?.state === "error" ? <span className={s.statusBad}>{autoState.text}</span> : autoState?.state === "saving" || (dirty && !stale) ? "保存中…" : autoState?.state === "saved" ? "已自动保存" : "改动会自动保存")
+        : message && !message.ok ? message.text : dirty ? "未保存" : ""}
     </span>
   );
 
@@ -478,8 +503,10 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
         <DrawerFoot>
           {plan && <Button variant="danger" onClick={remove}>{preset ? "重置" : "删除"}</Button>}
           {status}
-          <Button onClick={close}>取消</Button>
-          <Button variant="primary" onClick={submit} disabled={busy}>保存计划</Button>
+          {auto ? <Button onClick={close}>完成</Button> : <>
+            <Button onClick={close}>取消</Button>
+            <Button variant="primary" onClick={submit} disabled={busy}>{preset ? "保存并启用" : "保存计划"}</Button>
+          </>}
         </DrawerFoot>
       </>
     );
@@ -527,7 +554,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       <FootBar>
         {plan && <Button variant="danger" onClick={remove}>{preset ? "重置" : "删除"}</Button>}
         {status}
-        <Button variant="primary" onClick={submit} disabled={busy} style={{ flex: "1 1 160px" }}>保存计划</Button>
+        {!auto && <Button variant="primary" onClick={submit} disabled={busy} style={{ flex: "1 1 160px" }}>{preset ? "保存并启用" : "保存计划"}</Button>}
       </FootBar>
     </>
   );

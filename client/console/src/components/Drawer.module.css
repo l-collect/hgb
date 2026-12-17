@@ -37,3 +37,9 @@
  * a card. Only option groups (a stepper is a group too and keeps its border): give the row this class.
  */
 .field > .choiceGroup { padding: 0; border-bottom: 0; }
+
+/* 电脑：编辑器并排在列表右边，不盖住页面 */
+.pane {
+  position: sticky; top: var(--space-6); display: flex; flex-direction: column; max-height: calc(100vh - 110px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--color-raised); border-radius: var(--radius-2xl); box-shadow: var(--shadow-md); min-width: 0;
+}

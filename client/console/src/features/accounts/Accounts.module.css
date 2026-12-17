@@ -179,3 +179,7 @@
 .taskPanelBody > * { justify-self: stretch; }
 .taskPanelBody > .configLink { justify-self: start; }
 .flatFields { background: transparent; box-shadow: none; border: 0; border-radius: 0; }
+
+/* 电脑：计划列表和编辑器并排 */
+.split { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+@media (min-width: 1440px) { .split { grid-template-columns: minmax(340px, 440px) minmax(0, 760px); } }

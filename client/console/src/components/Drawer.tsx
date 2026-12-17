@@ -61,3 +61,22 @@ export function DrawerField({ label, children, wide }: { label: string; children
 }
 export function DrawerGrid({ children }: { children: ReactNode }) { return <div className={s.grid}>{children}</div>; }
 export const drawerStyles = s;
+
+/**
+ * The same editor as the drawer's, standing beside the list instead of over it (电脑 · 列表详情并排): nothing is faded,
+ * the list stays usable, and Escape closes it (asking first with unsaved edits).
+ */
+export function SidePane({ label, onClose, children, dirty = false }: { label: string; onClose: () => void; children: ReactNode; dirty?: boolean }) {
+  const close = useRef(() => leave(onClose, dirty)); close.current = () => leave(onClose, dirty);
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector("[role=menu],[role=alertdialog]")) return;
+      const at = event.target as HTMLElement | null;
+      if (at && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) return;
+      close.current();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+  return <aside className={s.pane} aria-label={label}>{children}</aside>;
+}
