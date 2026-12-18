@@ -43,6 +43,9 @@ export function planLast(plan: Plan, jobs: Job[], devices?: Device[]): { at: num
 /** 下次 明天 08:03 while the plan is on, as the server worked it out (jitter included). */
 export const planNext = (plan: Plan | null | undefined) => plan?.enabled && plan.nextAt ? `下次 ${nextTime(plan.nextAt)}` : "";
 
+/** The preset a plan was copied from: by the id the server keeps, else (an older server) by name. */
+export const presetOf = (plan: Plan, presets: PresetPlan[]): PresetPlan | null =>
+  (plan.presetId ? presets.find((p) => p.id === plan.presetId) : undefined) ?? presets.find((p) => p.name === plan.name) ?? null;
 /** One line of 定时计划: the account's own plan, or a preset not yet copied (plan null). */
 export interface PlanEntry { key: string; minuteOfDay: number; name: string; plan: Plan | null; preset: PresetPlan | null }
 /** The account's plans and the presets it has not copied, by time. */
@@ -50,8 +53,8 @@ export function planEntries(account: GameAccount, game: Game | undefined, plans:
   const mine = plans.filter((plan) => plan.accountId === account.id);
   const presets = game?.presetPlans ?? [];
   return [
-    ...mine.map((plan) => ({ key: `plan:${plan.id}`, minuteOfDay: plan.minuteOfDay, name: plan.name, plan, preset: presets.find((p) => p.name === plan.name) ?? null })),
-    ...presets.filter((preset) => !mine.some((plan) => plan.name === preset.name))
+    ...mine.map((plan) => ({ key: `plan:${plan.id}`, minuteOfDay: plan.minuteOfDay, name: plan.name, plan, preset: presetOf(plan, presets) })),
+    ...presets.filter((preset) => !mine.some((plan) => presetOf(plan, presets) === preset))
       .map((preset) => ({ key: `preset:${preset.id}`, minuteOfDay: preset.minuteOfDay, name: preset.name, plan: null as Plan | null, preset })),
   ].sort((a, b) => a.minuteOfDay - b.minuteOfDay || a.name.localeCompare(b.name));
 }
@@ -163,7 +166,7 @@ export function PlanDetailPage({ accountId, planId, presetId, taskId, drawer }: 
   if (planId && !plan) return <NotFound text="没有这个计划" back={paths.accounts} backText="回到账号" />;
   const preset = presetId
     ? game?.presetPlans?.find((p) => p.id === presetId) ?? null
-    : plan ? game?.presetPlans?.find((p) => p.name === plan.name) ?? null : null;
+    : plan ? presetOf(plan, game?.presetPlans ?? []) : null;
   if (presetId && !preset) return <NotFound text="没有这个预设" back={paths.accounts} backText="回到账号" />;
   return <PlanEditor account={account} game={game} plan={plan} preset={preset} drawer={drawer} openTask={taskId} />;
 }
@@ -413,7 +416,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   );
   const tasksCard = (
     <Card flush as="section">
-    <CardHead title="执行任务" aside={<span className={ui.tiny}>{form.tasks.length} 项</span>} />
+    <CardHead title="执行任务" aside={<span className={ui.tiny}>{form.tasks.length} 项{plan?.followsPreset ? " · 随预设更新" : ""}</span>} />
     <div ref={listRef}>
     {form.tasks.map((tid, idx) => {
       const task = taskMap.get(tid);
