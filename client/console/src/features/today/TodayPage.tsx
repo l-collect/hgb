@@ -12,6 +12,7 @@ import { RunsDesk } from "../devices/RunsDesk";
 import { SuccessRate } from "../devices/SuccessRate";
 import { OWNER_TEXT, OWNER_TONE } from "../jobs/Cause";
 import { PagedRuns } from "../jobs/runs";
+import { AccountAssets, WeekSummary } from "./Assets";
 import s from "./Today.module.css";
 
 const DAY = 86_400_000;
@@ -109,6 +110,8 @@ export function TodayPage() {
         ))}
       </section>
 
+      <AccountAssets accountId={accountId} />
+
       <div className={wide ? s.cols : s.stack}>
         <div className={s.stack}>
           <RunningHero />
@@ -136,6 +139,7 @@ export function TodayPage() {
         </Card>
       </div>
 
+      {accountId && <WeekSummary account={data.accounts.find((item) => item.id === accountId)} />}
       <SuccessRate />
       {wide ? <RunsDesk accountId={accountId} /> : (
         <section aria-labelledby="runs-h" className={s.stack}>
