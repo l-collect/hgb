@@ -115,7 +115,11 @@ export interface GameAccount {
   hasLoginSnapshot?: boolean; snapshotPackage?: string | null; snapshotUpdatedAt?: number | null;
   /** The server named it (「区名·用户名」) and may rename it as it learns more; a name the user gave stays. */
   nameAuto?: boolean;
+  /** Numbers tasks read off the screen (勾玉、体力、突破券…), latest first reported first. */
+  values?: AccountValue[];
 }
+/** A number a task read for the account: [dayBefore]/[weekBefore] the last read before today / at least a week before today. */
+export interface AccountValue { name: string; value: number; total?: number | null; at: number; dayBefore?: number | null; weekBefore?: number | null }
 export interface PresetPlan {
   id: string; name: string; days: number[]; minuteOfDay: number; tasks: CloudTask[];
   description?: string | null; jitterMinutes?: number; latestStartMinutes?: number;
