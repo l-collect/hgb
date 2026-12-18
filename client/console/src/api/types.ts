@@ -133,6 +133,10 @@ export interface Plan {
   last?: PlanLastRun | null;
   /** 协战: the account's partners, none, or [coopPartnerIds]. */
   coopMode?: CoopMode;
+  /** Copied from a preset with its tasks untouched: it takes the preset's tasks when the task bundle changes them. */
+  followsPreset?: boolean;
+  /** The preset it was copied from; null or absent for one made by hand. */
+  presetId?: string | null;
 }
 export type CoopMode = "account" | "none" | "custom";
 export type PlanRunState = "UNKNOWN" | "ACTIVE" | "COMPLETED" | "PARTIAL_FAILED" | "FAILED" | "CANCELLED" | "SKIPPED";
