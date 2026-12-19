@@ -28,13 +28,15 @@ const EFFORTS: ["low" | "medium" | "high", string][] = [["low", "快"], ["medium
 
 /** Popular services, to fill protocol, address and a suggested model in one pick; everything stays editable. */
 type Preset = { id: string; name: string; protocol: Protocol; baseUrl: string; model: string; hint?: string };
+// Model names checked against each service's own docs on 2026-12-19; all of them take images.
 const PRESETS: Preset[] = [
   { id: "claude", name: "Claude（Anthropic）", protocol: "anthropic", baseUrl: CLAUDE_URL, model: "claude-opus-5-5" },
-  { id: "openai", name: "OpenAI", protocol: "openai-responses", baseUrl: "https://api.openai.com/v1", model: "gpt-5.5" },
+  { id: "deepseek", name: "DeepSeek", protocol: "openai-chat", baseUrl: "https://api.deepseek.com", model: "deepseek-flash" },
+  { id: "openai", name: "OpenAI", protocol: "openai-responses", baseUrl: "https://api.openai.com/v1", model: "gpt-6.3-astra" },
   { id: "gemini", name: "Google Gemini", protocol: "google", baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-3.8-flash" },
-  { id: "qwen", name: "通义千问（阿里云百炼）", protocol: "openai-chat", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen3-vl-plus" },
-  { id: "doubao", name: "豆包（火山方舟）", protocol: "openai-chat", baseUrl: "https://ark.cn-beijing.volces.com/api/v3", model: "", hint: "填方舟控制台里视觉模型的 Model ID" },
-  { id: "openrouter", name: "OpenRouter", protocol: "openai-chat", baseUrl: "https://openrouter.ai/api/v1", model: "", hint: "如 anthropic/claude-opus-5-5" },
+  { id: "qwen", name: "通义千问（阿里云百炼）", protocol: "openai-chat", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen3.6-plus" },
+  { id: "doubao", name: "豆包（火山方舟）", protocol: "openai-chat", baseUrl: "https://ark.cn-beijing.volces.com/api/v3", model: "doubao-seed-2-1-lite-260915" },
+  { id: "openrouter", name: "OpenRouter", protocol: "openai-chat", baseUrl: "https://openrouter.ai/api/v1", model: "anthropic/claude-opus-5.5" },
 ];
 const CUSTOM = "custom";
 const presetOf = (protocol: Protocol, baseUrl: string) =>
