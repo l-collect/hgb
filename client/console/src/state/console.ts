@@ -32,7 +32,13 @@ const byName = (a: Device, b: Device) => a.name.localeCompare(b.name, "zh-CN") |
 
 function reduce(state: ConsoleData, action: Action): ConsoleData {
   switch (action.type) {
-    case "snapshot": setPageNames(action.snapshot.games); return { ...action.snapshot, devices: [...action.snapshot.devices].sort(byName), logVersion: {}, noticeVersion: state.noticeVersion + 1, epoch: state.epoch + 1 };
+    // The stream is asked to leave games out (they come from /api/games, compressed and cached); an older server still
+    // sends them, and then they are used.
+    case "snapshot": {
+      const games = action.snapshot.games?.length ? action.snapshot.games : state.games;
+      if (games !== state.games) setPageNames(games);
+      return { ...action.snapshot, games, devices: [...action.snapshot.devices].sort(byName), logVersion: {}, noticeVersion: state.noticeVersion + 1, epoch: state.epoch + 1 };
+    }
     case "device": return { ...state, devices: [...state.devices.filter((d) => d.id !== action.device.id), action.device].sort(byName) };
     case "device-removed": return { ...state, devices: state.devices.filter((d) => d.id !== action.id) };
     case "jobs": return { ...state, jobs: action.jobs };
@@ -74,6 +80,9 @@ export function useConsoleStream(signedOut: () => void, accountChanged: (account
   const [data, dispatch] = useReducer(reduce, empty);
   const [connection, setConnection] = useReducer((_: Connection, next: Connection) => next, "connecting" as Connection);
   const [loaded, setLoaded] = useReducer(() => true, false);
+  // Shown once both the stream's snapshot and the games (tasks of each game) are here.
+  const [parts, setParts] = useReducer((have: { snapshot: boolean; games: boolean }, part: "snapshot" | "games") => have[part] ? have : { ...have, [part]: true }, { snapshot: false, games: false });
+  useEffect(() => { if (parts.snapshot && parts.games) setLoaded(); }, [parts]);
   const leave = useRef(signedOut); leave.current = signedOut;
   const changed = useRef(accountChanged); changed.current = accountChanged;
   const again = useRef(() => {});
@@ -84,17 +93,33 @@ export function useConsoleStream(signedOut: () => void, accountChanged: (account
     let timer: number | undefined;
     let stopped = false;
     const json = (event: Event) => JSON.parse((event as MessageEvent<string>).data);
+    // Games pushed by the stream since a fetch started win over what that fetch brings back.
+    let gamesPushed = 0;
+    async function fetchGames(tries = 3) {
+      const pushedBefore = gamesPushed;
+      try {
+        const games = await api<Game[]>("/api/games");
+        if (!stopped && gamesPushed === pushedBefore) dispatch({ type: "games", games });
+        setParts("games");
+      } catch (error) {
+        if (error instanceof ApiFailure && error.status === 401) return; // the stream finds that out too
+        if (tries > 1 && !stopped) window.setTimeout(() => fetchGames(tries - 1), 3000); else setParts("games");
+      }
+    }
     function connect() {
       stream?.close();
-      const current = new EventSource(apiUrl("/api/events"), { withCredentials: true });
+      const current = new EventSource(apiUrl("/api/events?games=0"), { withCredentials: true });
       stream = current;
-      current.addEventListener("snapshot", (event) => { retryMs = 2000; dispatch({ type: "snapshot", snapshot: json(event) }); setLoaded(); });
+      // Fetched beside the stream on every (re)connect: after a gap the games may have changed, and an unchanged list
+      // costs one 304.
+      fetchGames();
+      current.addEventListener("snapshot", (event) => { retryMs = 2000; dispatch({ type: "snapshot", snapshot: json(event) }); setParts("snapshot"); });
       current.addEventListener("device", (event) => dispatch({ type: "device", device: json(event) }));
       current.addEventListener("device-removed", (event) => dispatch({ type: "device-removed", id: json(event).id }));
       current.addEventListener("jobs", (event) => dispatch({ type: "jobs", jobs: json(event) }));
       current.addEventListener("accounts", (event) => dispatch({ type: "accounts", accounts: json(event) }));
       current.addEventListener("plans", (event) => dispatch({ type: "plans", plans: json(event) }));
-      current.addEventListener("games", (event) => dispatch({ type: "games", games: json(event) }));
+      current.addEventListener("games", (event) => { gamesPushed++; dispatch({ type: "games", games: json(event) }); });
       current.addEventListener("time-zone", (event) => dispatch({ type: "time-zone", timeZone: json(event).timeZone }));
       current.addEventListener("job-log", (event) => dispatch({ type: "job-log", id: json(event).id }));
       current.addEventListener("login-report", (event) => heardLoginReport(json(event)));
