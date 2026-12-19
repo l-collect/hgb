@@ -37,6 +37,12 @@ export function QuotaLine({ account }: { account: Account }) {
 }
 
 /** Opened from a Pro lock (?redeem=1): the code box starts open. */
+/** 我的 · 设备 at a glance: 「2 台 · 全部在线」, or how many are offline. */
+function deviceLine(devices: { online: boolean }[]): string {
+  if (devices.length === 0) return "还没有";
+  const off = devices.filter((device) => !device.online).length;
+  return `${devices.length} 台 · ${off === 0 ? "全部在线" : off === devices.length ? "都离线" : `${off} 台离线`}`;
+}
 export const useRedeemAsked = () => useQuery().get("redeem") === "1";
 
 /** 本机通知 · 3 条规则: the channels on and the rules on; null until read. */
@@ -80,7 +86,8 @@ export function MePage() {
           <span className={ui.tiny} style={{ whiteSpace: "nowrap", flex: "none" }}>会员 ›</span>
         </Link>
       </Card>
-      <Card flush as="section" aria-label="通知">
+      <Card flush as="section" aria-label="设备和通知">
+        <RowLink to={`${paths.meAccount}?devices=1`}><b className={s.semi} style={{ flex: 1 }}>设备</b><span className={ui.tiny} style={{ whiteSpace: "nowrap" }}>{deviceLine(data.devices)} ›</span></RowLink>
         <RowLink to={paths.notices}><b className={s.semi} style={{ flex: 1 }}>通知</b><span className={ui.tiny} style={{ whiteSpace: "nowrap" }}>{notices ?? "事件、规则、渠道"} ›</span></RowLink>
       </Card>
       <Card flush as="section" aria-label="偏好">
@@ -166,7 +173,8 @@ export function MeAccountPage() {
     const frame = requestAnimationFrame(() => codeField.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [asked]);
-  const [showDevices, setShowDevices] = useState(false);
+  // Opened from 我的 · 设备 or 今天 · 设备 · 管理 (?devices=1): the list starts open.
+  const [showDevices, setShowDevices] = useState(() => new URLSearchParams(location.search).get("devices") === "1");
   const redeem = () => void redeemCode(() => setRedeeming(false));
   const pro = usePro();
   const deviceCount = pro.count("maxDevices", data.devices.length);

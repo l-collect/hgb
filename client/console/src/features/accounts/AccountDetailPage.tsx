@@ -127,26 +127,28 @@ function AccountSettingsTab({ account, gameName, tasks, interruptions }: { accou
         </Card>
       )}
 
-      {tasks.length > 0 && (
-        <Card as="section" flush aria-label="单跑参数">
-          <CardHead title="单跑参数" />
-          {tasks.map((task) => {
-            const paused = (account.pausedTasks ?? []).find((p) => p.targetId === task.targetId && p.taskId === task.taskId);
-            return (
+      {/* Each task's settings live on 任务 (per account there); here only what needs a hand: tasks stopped after failing. */}
+      {tasks.length > 0 && (() => {
+        const paused = tasks.flatMap((task) => {
+          const hold = (account.pausedTasks ?? []).find((p) => p.targetId === task.targetId && p.taskId === task.taskId);
+          return hold ? [[task, hold] as const] : [];
+        });
+        return (
+          <Card as="section" flush aria-label="任务参数">
+            {paused.map(([task, hold]) => (
               <Row key={task.taskId}>
-                <span style={{ flex: 1, minWidth: 0 }} title={paused?.reason}>{task.name}</span>
-                {paused && <Pill tone="warn">失败停用</Pill>}
-                {paused && (
-                  <Button small onClick={() => void orToast(() => api(`/api/accounts/${enc(account.id)}/paused-tasks/${enc(task.targetId)}/${enc(task.taskId)}`, { method: "DELETE" }), "已恢复")}>
-                    恢复
-                  </Button>
-                )}
-                <Link to={paths.taskDetail(task.targetId, task.taskId, account.id)} className={s.configLink}>配置 ›</Link>
+                <span style={{ flex: 1, minWidth: 0 }} title={hold.reason}>{task.name}</span>
+                <Pill tone="warn">失败停用</Pill>
+                <Button small onClick={() => void orToast(() => api(`/api/accounts/${enc(account.id)}/paused-tasks/${enc(task.targetId)}/${enc(task.taskId)}`, { method: "DELETE" }), "已恢复")}>恢复</Button>
               </Row>
-            );
-          })}
-        </Card>
-      )}
+            ))}
+            <Row>
+              <span style={{ flex: 1 }}>任务参数<span className={ui.tiny}> · {tasks.length} 个任务</span></span>
+              <Link to={paths.taskDetail(tasks[0].targetId, tasks[0].taskId, account.id)} className={s.configLink}>去任务页 ›</Link>
+            </Row>
+          </Card>
+        );
+      })()}
 
       <FollowUps />
 

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Account } from "../api/types";
-import { Button, ButtonLink, Card, Empty, Loading, Message, ui } from "../components/ui";
+import { Button, ButtonLink, Card, Empty, Message, ui } from "../components/ui";
 import { ConfirmHost } from "../components/Confirm";
 import { ToastHost } from "../components/Toast";
 import { MergeCard } from "./me/AccountActions";
@@ -22,6 +22,7 @@ import { NoticesPage } from "./notices/NoticesPage";
 import { DevWorkbench } from "./dev/DevWorkbench";
 import { TasksDesk } from "./library/TasksDesk";
 import { MeDesk } from "./me/MeDesk";
+import { PageSkeleton } from "../components/Splash";
 import { useWide } from "../shell/useWidth";
 
 export function ConsolePage({ account, admin, signedOut }: { account: Account; admin: boolean; signedOut: () => void }) {
@@ -29,13 +30,8 @@ export function ConsolePage({ account, admin, signedOut }: { account: Account; a
   // A tier change pushed by the server (redeemed in the App, set by an admin) clears or sets the locks here too.
   const { data, connection, loaded, retry } = useConsoleStream(signedOut, setMe);
   useEffect(() => { setMe(account); }, [account]);
-  // The first connection taking more than about five seconds: say so and offer 重试, instead of 读取中… for ever.
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (loaded) return;
-    const timer = window.setTimeout(() => setSlow(true), 5000);
-    return () => window.clearTimeout(timer);
-  }, [loaded, slow]);
+  // Until the first data comes: the page's outline; past a few seconds it says the server is slow and offers 重试.
+  const [attempt, setAttempt] = useState(0);
   const path = usePath();
   const wide = useWide();
   // 设备与战报 became 今天: an old link or bookmark lands there, with its filters.
@@ -66,9 +62,7 @@ export function ConsolePage({ account, admin, signedOut }: { account: Account; a
           // Merged: load again, on the page the binding started from.
           if (merged) { if (next) location.assign(next); else location.reload(); } else if (next) navigate(next, { replace: true });
         }} />}
-        {loaded ? page : slow ? (
-          <Card className={ui.errorCard} role="alert"><span>连不上服务器</span><Button small onClick={() => { setSlow(false); retry(); }}>重试</Button></Card>
-        ) : <Loading />}
+        {loaded ? page : <PageSkeleton key={attempt} retry={() => { setAttempt((n) => n + 1); retry(); }} />}
       </Shell>
       <ConfirmHost />
       <ToastHost />
