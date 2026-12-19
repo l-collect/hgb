@@ -13,6 +13,7 @@ import { useDeveloper } from "../../state/developer";
 import { ProCount, ProLimitButton, usePro } from "../../components/Pro";
 import { APP_DOWNLOAD } from "../onboarding/Onboarding";
 import { BindEmail, ChangePassword, DeleteAccount, MergeCard } from "./AccountActions";
+import { AiSettingsRows } from "./AiSettings";
 import s from "./Me.module.css";
 
 /** 「免费版」 or 「Pro」 beside the email. */
@@ -88,6 +89,9 @@ export function MePage() {
           <TextSelect label="外观" value={look} onChange={pickLook} options={[["auto", "跟随系统"], ["light", "浅色"], ["dark", "深色"]]} />
         </Row>
         <TimeZone zone={data.timeZone} />
+      </Card>
+      <Card flush as="section" aria-label="AI 兜底">
+        <AiSettingsRows />
       </Card>
       <Card flush as="section" aria-label="帮助与关于">
         <a className={s.linkRow} href="/docs/"><span>使用文档</span><span className={ui.tiny}>›</span></a>

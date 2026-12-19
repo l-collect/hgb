@@ -12,11 +12,12 @@ import { JumpList } from "../accounts/Settings";
 import { BindEmail, ChangePassword, DeleteAccount, MergeCard } from "./AccountActions";
 import { GithubUnlink, QuotaLine, TierPill, TimeZone, useMeActions, useNoticeLine, useRedeemAsked } from "./MePage";
 import { APP_DOWNLOAD } from "../onboarding/Onboarding";
+import { AiSettingsRows } from "./AiSettings";
 import s from "./MeDesk.module.css";
 import { toast } from "../../components/Toast";
 
 const GROUPS: [string, string][] = [
-  ["me-account", "会员与账号"], ["me-look", "外观与时区"], ["me-devices", "设备"], ["me-notices", "通知"], ["me-help", "帮助与关于"], ["me-dev", "开发者"],
+  ["me-account", "会员与账号"], ["me-look", "外观与时区"], ["me-devices", "设备"], ["me-notices", "通知"], ["me-ai", "AI 兜底"], ["me-help", "帮助与关于"], ["me-dev", "开发者"],
 ];
 
 /**
@@ -124,6 +125,13 @@ export function MeDesk() {
           <h2 id="me-notices-h" className={s.groupTitle}>通知</h2>
           <Card flush>
             <RowLink to={paths.notices}><Grow>{notices ?? "事件、规则、渠道"}</Grow><span className={ui.tiny}>设置 ›</span></RowLink>
+          </Card>
+        </section>
+
+        <section id="me-ai" className={s.group} aria-labelledby="me-ai-h">
+          <h2 id="me-ai-h" className={s.groupTitle}>AI 兜底</h2>
+          <Card flush>
+            <AiSettingsRows />
           </Card>
         </section>
 
