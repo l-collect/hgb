@@ -95,7 +95,10 @@ function RunTab({ device, app }: { device: Device; app: App }) {
   const { data } = useConsole();
   const { current: job, queued } = appJobs(data.jobs, device.id, app.key);
   const accounts = data.accounts.filter((account) => account.gameId === app.gameId);
-  const tasks = device.tasks.filter((task) => task.targetId === app.gameId);
+  const [query, setQuery] = useState("");
+  const all = device.tasks.filter((task) => task.targetId === app.gameId);
+  const needle = query.trim().toLowerCase();
+  const tasks = needle ? all.filter((task) => task.name.toLowerCase().includes(needle)) : all;
   const [chosen, setChosen] = useState<string | null>(null);
   const pick = accounts.some((item) => item.id === chosen) ? chosen! : (app.accountId && accounts.some((item) => item.id === app.accountId) ? app.accountId : accounts[0]?.id ?? "");
   const { notes, busy, run, clear } = useRunNow();
@@ -133,6 +136,7 @@ function RunTab({ device, app }: { device: Device; app: App }) {
         {accounts.length > 0 && (
           <div className={s.choiceLine}>用
             <TextSelect label="运行用的游戏账号" value={pick} onChange={(id) => { setChosen(id); clear(); }} options={accounts.map((item): [string, string] => [item.id, item.name])} />运行
+            {all.length > 8 && <input type="search" className={s.taskSearch} placeholder={`搜索 ${all.length} 个任务`} aria-label="搜索任务" value={query} onChange={(e) => setQuery(e.target.value)} />}
           </div>
         )}
         {accounts.length === 0 ? <Muted className={s.cardNote}>先添加账号</Muted> : (
@@ -152,7 +156,7 @@ function RunTab({ device, app }: { device: Device; app: App }) {
                 locked={switchLocked}
                 onRun={(task) => run(task, pick, { deviceId: device.id, appKey: app.key })}
               />
-            ) : <Muted className={s.cardNote}>设备未上报任务</Muted>}
+            ) : <Muted className={s.cardNote}>{needle ? "没有匹配的任务" : "设备未上报任务"}</Muted>}
           </>
         )}
       </Card>

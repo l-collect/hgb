@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, ApiFailure } from "./api/client";
 import type { Account } from "./api/types";
 import { ErrorCard, Loading } from "./components/ui";
+import { Splash } from "./components/Splash";
 import { AuthPage } from "./features/auth/AuthPage";
 import { ConsolePage } from "./features/ConsolePage";
 import { LegalPage } from "./features/site/LegalPage";
@@ -52,15 +53,8 @@ function Console({ path }: { path: string }) {
     }
   }, []);
   useEffect(() => { void check(); }, [check]);
-  // No answer for about five seconds: say so, with 重试.
-  const [slow, setSlow] = useState(false);
+  // No answer for a while: the splash says the server is slow, with 重试 (a new attempt starts its clock again).
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    setSlow(false);
-    if (session.kind !== "loading") return;
-    const timer = window.setTimeout(() => setSlow(true), 5000);
-    return () => window.clearTimeout(timer);
-  }, [session.kind, attempt]);
   const retry = () => { setSession({ kind: "loading" }); setAttempt((n) => n + 1); void check(); };
   const userId = session.kind === "signed-in" ? session.account.userId : null;
   // Whether to show 后台管理: asked once per signed-in user; anything but 200 means no.
@@ -95,7 +89,7 @@ function Console({ path }: { path: string }) {
 
   if (path === "/") return <Loading />;
   switch (session.kind) {
-    case "loading": return slow ? <div style={{ padding: 16 }}><ErrorCard text="连不上服务器" retry={retry} /></div> : <Loading />;
+    case "loading": return <Splash key={attempt} retry={retry} />;
     case "failed": return <div style={{ padding: 16 }}><ErrorCard text={session.message} retry={retry} /></div>;
     case "signed-out": return <AuthPage signedIn={check} />;
     case "signed-in": return path === paths.login ? <Loading />

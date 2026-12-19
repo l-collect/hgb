@@ -38,6 +38,8 @@ export function SuccessRate() {
   if (!stats) return null;
   const { total } = stats;
   const rate = successRate(total);
+  // Nothing ran in the span: no card, rather than a dash and two zeros.
+  if (rate === null && total.skipped + total.notRun === 0) return null;
   const notRan = total.skipped + total.notRun;
   const ran = stats.tasks.filter((t) => t.tally.completed + t.tally.failed > 0);
   // Only the tasks that failed some are listed; the ones that never did fold into one line, so the bars that matter stand out.

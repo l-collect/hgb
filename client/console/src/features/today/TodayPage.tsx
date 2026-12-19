@@ -87,6 +87,10 @@ export function TodayPage() {
     later.state === "COMPLETED" && later.accountId === job.accountId && later.taskId === job.taskId && later.createdAt >= job.createdAt)).length;
   const nameOf = (id: string) => data.accounts.find((item) => item.id === id)?.name ?? "";
 
+  // Nothing set up yet: only the steps to get going, not a page of empty cards.
+  if (data.devices.length === 0 && data.jobs.length === 0) {
+    return <><PageHeader title="今天" /><InstallAppCard /></>;
+  }
   return (
     <>
       <PageHeader title="今天" aside={wide ? <NoticeButton /> : undefined} />
@@ -136,7 +140,7 @@ export function TodayPage() {
           </Card>
         </div>
         <Card flush as="section" aria-labelledby="devs">
-          <CardHead id="devs" title="设备" aside={<Link to={paths.me} className={ui.tiny} style={{ textDecoration: "none" }}>管理 ›</Link>} />
+          <CardHead id="devs" title="设备" aside={<Link to={wide ? paths.me : `${paths.meAccount}?devices=1`} className={ui.tiny} style={{ textDecoration: "none" }}>管理 ›</Link>} />
           {data.devices.length === 0 ? <Empty>还没有设备</Empty> : data.devices.map((device) => {
             const [label, tone] = deviceStatus(device, data.jobs);
             return (
