@@ -25,6 +25,7 @@ export function SuccessRate() {
   const [span, setSpan] = useState<Span>("7");
   const [stats, setStats] = useState<JobStats | null>(null);
   const [more, setMore] = useState(false);
+  const [allTasks, setAllTasks] = useState(false);
   // Read again when a run ends (the job list changes) or the span does.
   const settled = data.jobs.filter((job) => job.state === "COMPLETED" || job.state === "FAILED").length;
   useEffect(() => {
@@ -38,7 +39,10 @@ export function SuccessRate() {
   const { total } = stats;
   const rate = successRate(total);
   const notRan = total.skipped + total.notRun;
-  const tasks = stats.tasks.filter((t) => t.tally.completed + t.tally.failed > 0);
+  const ran = stats.tasks.filter((t) => t.tally.completed + t.tally.failed > 0);
+  // Only the tasks that failed some are listed; the ones that never did fold into one line, so the bars that matter stand out.
+  const perfect = ran.filter((t) => t.tally.failed === 0);
+  const tasks = allTasks ? ran : ran.filter((t) => t.tally.failed > 0);
   return (
     <Card as="section" className={s.card} aria-labelledby="success">
       <div className={s.head}>
@@ -65,6 +69,11 @@ export function SuccessRate() {
             );
           })}
         </div>
+      )}
+      {perfect.length > 0 && (
+        <button type="button" className={s.more} aria-expanded={allTasks} onClick={() => setAllTasks(!allTasks)}>
+          {allTasks ? "只看有失败的" : `${tasks.length ? "其余 " : ""}${perfect.length} 个任务全部成功`}
+        </button>
       )}
       <ByCause causes={stats.causes ?? []} />
       {(stats.failed.length > 0 || stats.skipped.length > 0) && (

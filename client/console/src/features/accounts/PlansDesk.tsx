@@ -6,7 +6,7 @@ import { clockText, nextTime, shortTime, WEEK } from "../../format";
 import { useConsole } from "../../state/context";
 import { Link, navigate, paths } from "../../router";
 import { ProLockButton, usePro } from "../../components/Pro";
-import { PlanCounts, planEntries, planHref, planLast, switchPlan, type PlanEntry } from "./Plans";
+import { FoldRow, PlanCounts, planEntries, planHref, planLast, switchPlan, useEnabledFirst, type PlanEntry } from "./Plans";
 import d from "../../shell/Desk.module.css";
 import s from "./PlansDesk.module.css";
 
@@ -45,6 +45,36 @@ export function PlanTable({ account, game, plans, jobs, title = "定时计划", 
 /** [compact]: beside an open plan, only time, name and switch; [selected] is the open plan's address. */
 function PlanRows({ account, entries, jobs, full, compact, selected }: { account: GameAccount; entries: PlanEntry[]; jobs: Job[]; full: boolean; compact?: boolean; selected?: string }) {
   const cols = compact ? s.colsCompact : s.cols;
+  const { on, off } = useEnabledFirst(entries);
+  const [showOff, setShowOff] = useState(false);
+  // The plan open beside the list is shown even when it sits in the fold.
+  const openOff = showOff || off.some((entry) => selected?.startsWith(planHref(account, entry)));
+  const row = (entry: PlanEntry) => {
+    const source = (entry.plan ?? entry.preset)!;
+    const days = new Set(daysOf(entry));
+    const last = entry.plan ? planLast(entry.plan, jobs) : null;
+    const next = entry.plan?.enabled && entry.plan.nextAt ? nextTime(entry.plan.nextAt) : "";
+    const href = planHref(account, entry);
+    return (
+      <div key={entry.key} role="row" data-off={entry.plan?.enabled ? undefined : "true"} className={join(d.trow, d.clickable, cols, selected?.startsWith(href) && s.selected)} aria-current={selected?.startsWith(href) || undefined} onClick={() => navigate(href)}>
+        <b className={join(ui.num, s.time)} role="cell">{clockText(source.minuteOfDay)}</b>
+        <span role="cell" className={s.name}>
+          <span className={s.nameLine}><Link to={href} className={d.cellLink} onClick={(e) => e.stopPropagation()}>{source.name}</Link>{!entry.preset && <Tag>自建</Tag>}</span>
+          <span className={join(ui.tiny, s.taskInName)}>{taskLine(entry) || "未选任务"}</span>
+        </span>
+        {!compact && <><span role="cell" className={s.days} aria-label={`周${WEEK.filter((_, i) => days.has(i + 1)).join("")}`}>
+          {WEEK.map((label, i) => <span key={label} className={days.has(i + 1) ? `${s.day} ${s.dayOn}` : s.day} aria-hidden="true">{label}</span>)}
+        </span>
+        <span role="cell" className={join(ui.tiny, s.taskCol)}>{taskLine(entry) || "未选任务"}</span>
+        <span role="cell" className={join(ui.tiny, ui.num)}>{next || "—"}</span>
+        <span role="cell" className={ui.tiny}>{last ? <span className={s.last} title={last.detail || undefined}>{shortTime(last.at)} <Pill tone={last.tone}>{last.label}</Pill></span> : "—"}</span></>}
+        <span role="cell" onClick={(e) => e.stopPropagation()}>
+          {full && !entry.plan ? <ProLockButton name={`启用${source.name}`} />
+            : <LiveSwitch label={`启用${source.name}`} checked={entry.plan?.enabled ?? false} save={(on) => switchPlan(account, entry, on)} />}
+        </span>
+      </div>
+    );
+  };
   return (
     <Card flush className={d.table} role="table" aria-label="计划">
       <div className={join(d.trow, d.thead, cols)} role="row">
@@ -52,32 +82,9 @@ function PlanRows({ account, entries, jobs, full, compact, selected }: { account
         {!compact && <><span role="columnheader">周期</span>
         <span role="columnheader" className={s.taskCol}>任务</span><span role="columnheader">下次</span><span role="columnheader">上次</span></>}<span role="columnheader">启用</span>
       </div>
-      {entries.map((entry) => {
-        const source = (entry.plan ?? entry.preset)!;
-        const days = new Set(daysOf(entry));
-        const last = entry.plan ? planLast(entry.plan, jobs) : null;
-        const next = entry.plan?.enabled && entry.plan.nextAt ? nextTime(entry.plan.nextAt) : "";
-        const href = planHref(account, entry);
-        return (
-          <div key={entry.key} role="row" className={join(d.trow, d.clickable, cols, selected?.startsWith(href) && s.selected)} aria-current={selected?.startsWith(href) || undefined} onClick={() => navigate(href)}>
-            <b className={join(ui.num, s.time)} role="cell">{clockText(source.minuteOfDay)}</b>
-            <span role="cell" className={s.name}>
-              <span className={s.nameLine}><Link to={href} className={d.cellLink} onClick={(e) => e.stopPropagation()}>{source.name}</Link>{!entry.preset && <Tag>自建</Tag>}</span>
-              <span className={join(ui.tiny, s.taskInName)}>{taskLine(entry) || "未选任务"}</span>
-            </span>
-            {!compact && <><span role="cell" className={s.days} aria-label={`周${WEEK.filter((_, i) => days.has(i + 1)).join("")}`}>
-              {WEEK.map((label, i) => <span key={label} className={days.has(i + 1) ? `${s.day} ${s.dayOn}` : s.day} aria-hidden="true">{label}</span>)}
-            </span>
-            <span role="cell" className={join(ui.tiny, s.taskCol)}>{taskLine(entry) || "未选任务"}</span>
-            <span role="cell" className={join(ui.tiny, ui.num)}>{next || "—"}</span>
-            <span role="cell" className={ui.tiny}>{last ? <span className={s.last} title={last.detail || undefined}>{shortTime(last.at)} <Pill tone={last.tone}>{last.label}</Pill></span> : "—"}</span></>}
-            <span role="cell" onClick={(e) => e.stopPropagation()}>
-              {full && !entry.plan ? <ProLockButton name={`启用${source.name}`} />
-                : <LiveSwitch label={`启用${source.name}`} checked={entry.plan?.enabled ?? false} save={(on) => switchPlan(account, entry, on)} />}
-            </span>
-          </div>
-        );
-      })}
+      {on.map(row)}
+      {off.length > 0 && <FoldRow className={s.fold} count={off.length} open={openOff} toggle={() => setShowOff(!openOff)} />}
+      {openOff && off.map(row)}
     </Card>
   );
 }

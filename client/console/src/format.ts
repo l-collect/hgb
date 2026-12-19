@@ -218,3 +218,17 @@ export function pageWords(text: string): string {
     return /[「→]$|在 ?$|从$/.test(before) || /^[」→）)]/.test(after) ? name : word;
   });
 }
+
+/** The day a run belongs to, for the day rows above runs: 今天, 昨天, then 12月18日 周五 (with the year when not this one). */
+const DAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"];
+const dayStartOf = (at: number) => { const d = new Date(at); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+export function dayLabel(at: number): string {
+  const days = Math.round((dayStartOf(Date.now()) - dayStartOf(at)) / 86400000);
+  if (days === 0) return "今天";
+  if (days === 1) return "昨天";
+  const d = new Date(at);
+  const date = `${d.getMonth() + 1}月${d.getDate()}日 周${DAY_NAMES[d.getDay()]}`;
+  return d.getFullYear() === new Date().getFullYear() ? date : `${d.getFullYear()}年${date}`;
+}
+/** 09:30, for a run under its day row. */
+export const clockOf = (at: number) => new Date(at).toLocaleTimeString("zh-CN", { hour12: false, hour: "2-digit", minute: "2-digit" });
