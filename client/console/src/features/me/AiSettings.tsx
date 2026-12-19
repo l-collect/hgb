@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
-import { Button, Field, Grow, Message, PasswordInput, Row, Segments, TextSelect, ui } from "../../components/ui";
+import { Button, Field, Grow, Message, PasswordInput, Row, TextSelect, ui } from "../../components/ui";
 import { orToast } from "../../components/useAction";
 import { ask } from "../../components/Confirm";
 import { toast } from "../../components/Toast";
 
 /** The user's AI 兜底 settings as the server shows them: never the key, only its last 4 characters. */
+type Protocol = "anthropic" | "openai-chat" | "openai-responses" | "google";
 type AiSettings = {
   configured: boolean;
-  provider?: "anthropic" | "openai";
+  provider?: Protocol;
   baseUrl?: string | null;
   model?: string;
   effort?: string | null;
@@ -17,12 +18,32 @@ type AiSettings = {
 };
 type AiTest = { ok: boolean; model?: string; millis?: number; message: string };
 
-const PROVIDERS: ["anthropic" | "openai", string][] = [["anthropic", "Claude"], ["openai", "OpenAI 兼容"]];
+/** The four wire protocols the server speaks; any service that speaks one of them works at its own address. */
+const PROTOCOLS: [Protocol, string][] = [
+  ["anthropic", "Anthropic Messages"], ["openai-chat", "OpenAI Chat Completions"], ["openai-responses", "OpenAI Responses"], ["google", "Gemini generateContent"],
+];
+const PROTOCOL_NAME = Object.fromEntries(PROTOCOLS) as Record<Protocol, string>;
+const CLAUDE_URL = "https://api.anthropic.com";
 const EFFORTS: ["low" | "medium" | "high", string][] = [["low", "快"], ["medium", "中"], ["high", "细"]];
 
-/** One line saying what is set: 「Claude · claude-opus-5-5 · 尾号 1234 · 每天 100 次」, or 「没开」. */
+/** Popular services, to fill protocol, address and a suggested model in one pick; everything stays editable. */
+type Preset = { id: string; name: string; protocol: Protocol; baseUrl: string; model: string; hint?: string };
+const PRESETS: Preset[] = [
+  { id: "claude", name: "Claude（Anthropic）", protocol: "anthropic", baseUrl: CLAUDE_URL, model: "claude-opus-5-5" },
+  { id: "openai", name: "OpenAI", protocol: "openai-responses", baseUrl: "https://api.openai.com/v1", model: "gpt-5.5" },
+  { id: "gemini", name: "Google Gemini", protocol: "google", baseUrl: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-3.8-flash" },
+  { id: "qwen", name: "通义千问（阿里云百炼）", protocol: "openai-chat", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen3-vl-plus" },
+  { id: "doubao", name: "豆包（火山方舟）", protocol: "openai-chat", baseUrl: "https://ark.cn-beijing.volces.com/api/v3", model: "", hint: "填方舟控制台里视觉模型的 Model ID" },
+  { id: "openrouter", name: "OpenRouter", protocol: "openai-chat", baseUrl: "https://openrouter.ai/api/v1", model: "", hint: "如 anthropic/claude-opus-5-5" },
+];
+const CUSTOM = "custom";
+const presetOf = (protocol: Protocol, baseUrl: string) =>
+  PRESETS.find((p) => p.protocol === protocol && p.baseUrl === baseUrl.trim().replace(/\/+$/, ""))?.id ?? CUSTOM;
+
+/** One line saying what is set: 「通义千问（阿里云百炼） · qwen3-vl-plus · 尾号 1234 · 每天 100 次」, or 「没开」. */
 const summary = (a: AiSettings) => !a.configured ? "没开" :
-  [a.provider === "openai" ? "OpenAI 兼容" : "Claude", a.model, `尾号 ${a.keyTail}`, `每天 ${a.dailyLimit} 次`].join(" · ");
+  [PRESETS.find((p) => p.id === presetOf(a.provider ?? "anthropic", a.baseUrl ?? ""))?.name ?? PROTOCOL_NAME[a.provider ?? "anthropic"],
+    a.model, `尾号 ${a.keyTail}`, `每天 ${a.dailyLimit} 次`].join(" · ");
 
 /**
  * AI 兜底: the user's own model and API key. When a device is stuck on a screen it does not know and the usual ways
@@ -58,40 +79,49 @@ export function AiSettingsRows() {
 }
 
 function AiForm({ settings, saved, close, off }: { settings: AiSettings; saved: (next: AiSettings) => void; close: () => void; off?: () => void }) {
-  const [provider, setProvider] = useState<"anthropic" | "openai">(settings.provider ?? "anthropic");
+  const [protocol, setProtocol] = useState<Protocol>(settings.provider ?? "anthropic");
+  const [baseUrl, setBaseUrl] = useState(settings.baseUrl ?? CLAUDE_URL);
+  const [model, setModel] = useState(settings.model ?? "claude-opus-5-5");
   const [key, setKey] = useState("");
-  const [baseUrl, setBaseUrl] = useState(settings.baseUrl ?? "");
-  const [model, setModel] = useState(settings.model ?? "");
   const [effort, setEffort] = useState<"low" | "medium" | "high">((settings.effort as "low" | "medium" | "high" | null) ?? "low");
   const [daily, setDaily] = useState(String(settings.dailyLimit ?? 100));
   const [saving, setSaving] = useState(false);
-  const sameProvider = settings.configured && settings.provider === provider;
-  const missing = (!sameProvider && !key.trim()) || (provider === "openai" && !model.trim());
+  const preset = presetOf(protocol, baseUrl);
+  const pick = (id: string) => {
+    const p = PRESETS.find((x) => x.id === id);
+    if (!p) return;
+    setProtocol(p.protocol); setBaseUrl(p.baseUrl); setModel(p.model);
+  };
+  const official = protocol === "anthropic" && baseUrl.trim().replace(/\/+$/, "") === CLAUDE_URL;
+  const missing = (!settings.configured && !key.trim()) || !baseUrl.trim() || !model.trim();
   const save = async () => {
     if (missing || saving) return;
     setSaving(true);
     try {
       await orToast(async () => saved(await api<AiSettings>("/api/me/ai", { method: "PUT", body: {
-        provider, key: key.trim() || null, baseUrl: provider === "openai" ? baseUrl.trim() || null : null,
-        model: model.trim() || null, effort: provider === "anthropic" ? effort : null, dailyLimit: Number(daily) || undefined,
+        provider: protocol, key: key.trim() || null, baseUrl: baseUrl.trim(), model: model.trim(),
+        effort: official ? effort : null, dailyLimit: Number(daily) || undefined,
       } })));
     } finally { setSaving(false); }
   };
   return (
     <form className={ui.formGrid} style={{ padding: "var(--space-3) var(--space-4)" }} onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <p className={ui.tiny} style={{ margin: 0 }}>设备卡在认不出的画面、常规关闭都没用时，把截图发给你自己的模型，让它指一个关闭或返回按钮。花勾玉、购买、奉纳、出售之类的一律不点。密钥加密存在服务器，只显示尾号。</p>
-      <Segments label="服务商" items={PROVIDERS} value={provider} onChange={setProvider} role="radiogroup" />
+      <Row><Grow>常用服务</Grow><TextSelect label="常用服务" value={preset} onChange={pick}
+        options={[...PRESETS.map((p) => [p.id, p.name] as [string, string]), [CUSTOM, "自定义"]]} /></Row>
+      <Row><Grow>协议</Grow><TextSelect label="协议" value={protocol} onChange={setProtocol} options={PROTOCOLS} /></Row>
+      <Field label="接口地址">
+        <input type="url" spellCheck={false} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://…" />
+      </Field>
       <Field label="API 密钥">
         <PasswordInput autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)}
-          placeholder={sameProvider ? `不改就留空（尾号 ${settings.keyTail}）` : provider === "anthropic" ? "sk-ant-…" : "sk-…"} />
+          placeholder={settings.configured ? `不改就留空（尾号 ${settings.keyTail}）` : ""} />
       </Field>
-      {provider === "openai" && <Field label="接口地址">
-        <input type="url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.openai.com/v1" />
-      </Field>}
-      <Field label={provider === "openai" ? "模型（要能看图）" : "模型"}>
-        <input type="text" spellCheck={false} value={model} onChange={(e) => setModel(e.target.value)} placeholder={provider === "anthropic" ? "claude-opus-5-5" : "如 gpt-5"} />
+      <Field label="模型（要能看图）">
+        <input type="text" spellCheck={false} value={model} onChange={(e) => setModel(e.target.value)}
+          placeholder={PRESETS.find((p) => p.id === preset)?.hint ?? "模型名"} />
       </Field>
-      {provider === "anthropic" && <Row><Grow>思考力度</Grow><TextSelect label="思考力度" value={effort} onChange={setEffort} options={EFFORTS} /></Row>}
+      {official && <Row><Grow>思考力度</Grow><TextSelect label="思考力度" value={effort} onChange={setEffort} options={EFFORTS} /></Row>}
       <Field label="每天最多调用">
         <input type="number" min={1} max={1000} value={daily} onChange={(e) => setDaily(e.target.value)} />
       </Field>
