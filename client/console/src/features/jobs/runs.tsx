@@ -155,11 +155,13 @@ export function useRunNow() {
   const { data } = useConsole();
   const [notes, setNotes] = useState<Record<string, { text: string; ok: boolean }>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const run = async (task: { targetId: string; taskId: string }, accountId: string, place: { deviceId: string; appKey: string } | null) => {
+  /** [presetId]: run with that 参数套 instead of the task's saved settings. */
+  const run = async (task: { targetId: string; taskId: string }, accountId: string, place: { deviceId: string; appKey: string } | null, presetId?: string) => {
     const key = task.taskId; setBusy(key);
     setNotes((now) => { const next = { ...now }; delete next[key]; return next; });
     try {
-      const job = await api<Job>("/api/jobs", { method: "POST", body: { targetId: task.targetId, taskId: task.taskId, accountId, deviceId: place?.deviceId ?? null, appKey: place?.appKey ?? null } });
+      const job = await api<Job>("/api/jobs", { method: "POST", body: { targetId: task.targetId, taskId: task.taskId, accountId, deviceId: place?.deviceId ?? null,
+        appKey: place?.appKey ?? null, presetId: presetId ?? null } });
       runSubmitted(job, data.devices);
     } catch (error) {
       setNotes((now) => ({ ...now, [key]: { text: error instanceof Error ? error.message : "提交失败", ok: false } }));
