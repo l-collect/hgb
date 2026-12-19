@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { api, enc } from "../../api/client";
-import { settingVisible, type ConfigView, type CoopMode, type Device, type Game, type GameAccount, type GameTask, type Job, type Plan, type PlanSave, type PresetPlan } from "../../api/types";
+import { settingVisible, type ConfigView, type CoopMode, type Device, type Game, type GameAccount, type GameTask, type Job, type Plan, type PlanSave, type PresetPlan, type TaskPreset } from "../../api/types";
 import { Breadcrumb, Button, Card, CardHead, Check, Empty, FootBar, join, LiveSwitch, Loading, PageHeader, Pill, Popover, Row, Stepper, ui, Tag } from "../../components/ui";
 import { ask } from "../../components/Confirm";
 import { TimePicker } from "../../components/TimePicker";
@@ -561,6 +561,19 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
   );
 }
 
+/** The account's 参数套 for [detail] once [load] (the panel is open); none when they can't be read. */
+function useAccountPresets(account: GameAccount, detail: GameTask, load: boolean): TaskPreset[] {
+  const [presets, setPresets] = useState<TaskPreset[] | null>(null);
+  useEffect(() => {
+    if (!load || presets !== null) return;
+    let alive = true;
+    api<TaskPreset[]>(`/api/accounts/${enc(account.id)}/presets/${enc(detail.targetId)}/${enc(detail.taskId)}`)
+      .then((list) => { if (alive) setPresets(list); }).catch(() => { if (alive) setPresets([]); });
+    return () => { alive = false; };
+  }, [account.id, detail.targetId, detail.taskId, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  return presets ?? [];
+}
+
 /** The account's saved values for [detail], or {} when they can't be read. */
 function useAccountValues(account: GameAccount, detail: GameTask, load: boolean): Record<string, unknown> | null {
   const [values, setValues] = useState<Record<string, unknown> | null>(null);
@@ -586,6 +599,7 @@ function PlanTaskPanel({ account, task, own, open, dragging, toggle, setOwn, ste
   const swipe = useSwipeRight(remove);
   const fields = task.fieldsSchema ?? [];
   const saved = useAccountValues(account, task, open);
+  const presets = useAccountPresets(account, task, open);
   const base = resolveTaskDefaults(task, saved ?? {});
   const values = resolveTaskDefaults(task, { ...(saved ?? {}), ...(own ?? {}) });
   const differs = (shown: Record<string, unknown>) => {
@@ -612,6 +626,14 @@ function PlanTaskPanel({ account, task, own, open, dragging, toggle, setOwn, ste
       </div>
       {open && (
         <div id={bodyId} className={s.taskPanelBody}>
+          {saved !== null && fields.length > 0 && presets.length > 0 && (
+            <p className={s.followLine}>
+              <span className={ui.tiny}>用参数套填入：</span>
+              {presets.map((preset) => (
+                <Button key={preset.id} small onClick={() => setOwn(differs(resolveTaskDefaults(task, { ...(saved ?? {}), ...preset.values })))}>{preset.name}</Button>
+              ))}
+            </p>
+          )}
           {saved === null ? <Loading />
             : fields.length === 0 ? <p className={ui.tiny}>没有参数</p>
             : <StepGroupedFieldsets flat bare detail={task} fields={fields} values={values} change={(id, next) => setOwn(differs({ ...values, [id]: next }))} />}

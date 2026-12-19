@@ -176,6 +176,8 @@ export function settingVisible(def: SettingField, values: Record<string, unknown
   if (typeof when.equals === "boolean") return (value === true) === when.equals;
   return Array.isArray(value) ? value.includes(when.contains) : value === when.contains;
 }
+/** A named set of a task's settings for one account (参数套); running one leaves the task's own settings as they are. */
+export interface TaskPreset { id: string; accountId: string; targetId: string; taskId: string; name: string; values: Record<string, unknown>; updatedAt: number }
 export interface ConfigView {
   accountId: string; targetId: string; taskId: string; taskName: string; version: string; fields: SettingField[];
   values: Record<string, unknown>; revision: number;

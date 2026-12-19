@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CONFIG_TONE } from "../../format";
 import { api, ApiFailure, enc } from "../../api/client";
-import { settingVisible, type CloudTask, type ConfigView, type GameAccount, type GameTask, type SettingField, type TaskStepDetail } from "../../api/types";
+import { settingVisible, type CloudTask, type ConfigView, type TaskPreset, type GameAccount, type GameTask, type SettingField, type TaskStepDetail } from "../../api/types";
 import { Button, Card, CardHead, Check, Chips, Choices, Empty, ErrorCard, FootBar, join, Loading, Pill, Row, Stepper, Switch, TextSelect, toNumber, ui } from "../../components/ui";
 import { ask } from "../../components/Confirm";
 import { TimePicker } from "../../components/TimePicker";
@@ -255,7 +255,7 @@ export function StepGroupedFieldsets({
  * the steps last, on one page.
  */
 export function SettingsForm({
-  account, task, stepHref, onRun, runBusy, runLocked, replace, desk, head, where,
+  account, task, stepHref, onRun, onRunPreset, runBusy, runLocked, replace, desk, head, where,
 }: {
   account: GameAccount;
   /** Which device ▶ runs on, said beside the account it runs on. */
@@ -263,6 +263,8 @@ export function SettingsForm({
   task: CloudTask;
   stepHref?: (stepId: string) => string;
   onRun?: () => void | Promise<void>;
+  /** Runs the task once with one of its 参数套 (the settings here stay as they are). */
+  onRunPreset?: (presetId: string) => void | Promise<void>;
   runBusy?: boolean;
   /** Shown in place of ▶ 保存并开跑 when running needs Pro (an account switch on the free tier). */
   runLocked?: ReactNode;
@@ -372,6 +374,13 @@ export function SettingsForm({
   };
 
   const change = (id: string, value: unknown) => { setValues((now) => ({ ...now, [id]: value })); setDirty(true); };
+  /** 套用: a 参数套's values into the form, over the recommended ones; saving makes them the task's own. */
+  const applyPreset = (preset: TaskPreset) => {
+    if (!view) return;
+    setValues(numbersOf(view.fields, { ...recommended(view.fields), ...preset.values })); setDirty(true);
+  };
+  const presetBar = view && view.fields.length > 0
+    ? <PresetBar account={account} task={task} fields={view.fields} values={values} apply={applyPreset} onRun={onRunPreset} busy={busy || runBusy} /> : null;
 
   if (loadError) return <>{desk && <div className={s.deskBar}>{head}</div>}<ErrorCard text={loadError} retry={() => setAttempt((n) => n + 1)} /></>;
   if (!view) return <>{desk && <div className={s.deskBar}>{head}</div>}<Loading card /></>;
@@ -405,6 +414,7 @@ export function SettingsForm({
         </div>
         <div className={s.stack}>
           {scope}
+          {presetBar}
           {view.fields.length === 0
             ? <Card><Empty>没有参数</Empty></Card>
             : <StepGroupedFieldsets flat detail={detail} fields={view.fields} values={values} change={change} />}
@@ -418,6 +428,7 @@ export function SettingsForm({
   return (
     <>
       {!replace && scope}
+      {!replace && presetBar}
       {replace ?? (view.fields.length === 0
         ? <Card><Empty>没有参数</Empty></Card>
         : <StepGroupedFieldsets flat detail={detail} fields={view.fields} values={values} change={change} />)}
@@ -542,4 +553,80 @@ function SettingInput({ def, value, change }: { def: SettingField; value: unknow
         value={typeof value === "string" ? value : ""} onChange={(e) => change(e.target.value || undefined)} />;
     default: return <span className={ui.tiny}>在 App 里改</span>;
   }
+}
+
+/**
+ * 参数套: named copies of this task's settings for the account (「御魂 · 10 层」). A chip picks one; then 套用 puts it into
+ * the form, ▶ runs the task once with it, 更新 overwrites it with the form, and 删除 removes it. 存为一套 names the form.
+ */
+function PresetBar({ account, task, fields, values, apply, onRun, busy }: {
+  account: GameAccount; task: CloudTask; fields: SettingField[]; values: Record<string, unknown>;
+  apply: (preset: TaskPreset) => void; onRun?: (presetId: string) => void | Promise<void>; busy?: boolean;
+}) {
+  const path = `/api/accounts/${enc(account.id)}/presets/${enc(task.targetId)}/${enc(task.taskId)}`;
+  const [presets, setPresets] = useState<TaskPreset[] | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const action = useAction();
+  useEffect(() => {
+    let current = true; setPresets(null); setPicked(null);
+    api<TaskPreset[]>(path).then((list) => { if (current) setPresets(list); }).catch(() => { if (current) setPresets([]); });
+    return () => { current = false; };
+  }, [path]);
+  const body = () => {
+    const shown = new Set(fields.filter((def) => settingVisible(def, values)).map((def) => def.id));
+    return numbersOf(fields, Object.fromEntries(Object.entries(values).filter(([id, value]) => value !== undefined && shown.has(id))));
+  };
+  const create = () => action.run(async () => {
+    const made = await api<TaskPreset>(path, { method: "POST", body: { name: name.trim(), values: body() } });
+    setPresets((now) => [...(now ?? []), made]); setPicked(made.id); setNaming(false); setName("");
+    toast(`已存为「${made.name}」`, { tone: "ok" });
+  });
+  const chosen = presets?.find((p) => p.id === picked) ?? null;
+  const overwrite = (preset: TaskPreset) => action.run(async () => {
+    const saved = await api<TaskPreset>(`${path}/${enc(preset.id)}`, { method: "PUT", body: { name: preset.name, values: body() } });
+    setPresets((now) => (now ?? []).map((p) => (p.id === saved.id ? saved : p)));
+    toast(`「${saved.name}」已更新`, { tone: "ok" });
+  });
+  const remove = (preset: TaskPreset) => void ask({ title: `删除「${preset.name}」？`, ok: "删除", danger: true }).then((yes) => {
+    if (!yes) return;
+    action.run(async () => {
+      await api(`${path}/${enc(preset.id)}`, { method: "DELETE" });
+      setPresets((now) => (now ?? []).filter((p) => p.id !== preset.id)); setPicked(null);
+    });
+  });
+  if (presets === null) return null;
+  return (
+    <Card>
+      <CardHead title="参数套" aside={!naming && <Button small onClick={() => { setNaming(true); setName(""); }}>＋ 存为一套</Button>} />
+      {presets.length === 0 && !naming && <p className={ui.tiny}>把常用的几组参数各存一套，跑的时候直接挑，不用每次改。</p>}
+      {presets.length > 0 && <Chips label="参数套" items={presets.map((p): [string, string] => [p.id, p.name])} value={picked} onChange={(id) => setPicked(id === picked ? null : id)} />}
+      {chosen && (
+        <Row>
+          <span style={{ flex: 1 }} className={ui.tiny}>{presetSummary(fields, chosen.values)}</span>
+          <Button small onClick={() => apply(chosen)} disabled={action.busy}>套用</Button>
+          <Button small onClick={() => overwrite(chosen)} disabled={action.busy}>用当前参数更新</Button>
+          <Button small variant="danger" onClick={() => remove(chosen)} disabled={action.busy}>删除</Button>
+          {onRun && <Button small variant="primary" onClick={() => void onRun(chosen.id)} disabled={action.busy || busy}>▶ 用这套跑</Button>}
+        </Row>
+      )}
+      {naming && (
+        <form style={{ display: "flex", gap: 8, alignItems: "center" }} onSubmit={(event) => { event.preventDefault(); if (name.trim()) create(); }}>
+          <input aria-label="参数套名字" placeholder="比如 御魂 10 层" maxLength={20} value={name} autoFocus onChange={(event) => setName(event.target.value)} style={{ flex: 1, minWidth: 0 }} />
+          <Button small variant="primary" type="submit" disabled={action.busy || !name.trim()}>存当前参数</Button>
+          <Button small onClick={() => setNaming(false)}>取消</Button>
+        </form>
+      )}
+      {action.message && !action.message.ok && <p role="status" className={s.statusBad}>{action.message.text}</p>}
+    </Card>
+  );
+}
+
+/** A 参数套 in one line: its first few values that are set, as the settings show them. */
+function presetSummary(fields: SettingField[], values: Record<string, unknown>): string {
+  const parts = fields.filter((def) => Object.prototype.hasOwnProperty.call(values, def.id))
+    .map((def) => { const text = formatSettingValue(def, values[def.id]); return text ? `${compactLabel(def.label)} ${text}` : null; })
+    .filter(Boolean);
+  return parts.length ? `${parts.slice(0, 4).join(" · ")}${parts.length > 4 ? " …" : ""}` : "全部用默认";
 }

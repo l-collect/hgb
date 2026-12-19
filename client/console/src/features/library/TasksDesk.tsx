@@ -52,9 +52,9 @@ export function TasksDesk({ gameId, taskId }: { gameId?: string; taskId?: string
     );
   }
   const task = taskId ? game.tasks.find((item) => item.taskId === taskId) : game.tasks[0];
-  const runTask = (target: GameTask) => {
+  const runTask = (target: GameTask, presetId?: string) => {
     if (!account) { navigate(paths.accounts); return; }
-    return run.run(target, account.id, place ? { deviceId: place.device.id, appKey: place.app.key } : null);
+    return run.run(target, account.id, place ? { deviceId: place.device.id, appKey: place.app.key } : null, presetId);
   };
   const placeOptions: [string, string][] = [["", "自动分配"], ...places.map((p): [string, string] => [p.value, p.label])];
   // The account is the top bar's; here only which device runs it.
@@ -76,7 +76,8 @@ export function TasksDesk({ gameId, taskId }: { gameId?: string; taskId?: string
         <div className={d.detail}>
           {!task ? <Card><Empty>{taskId ? "没有这个任务" : "没有任务"}</Empty></Card> : (
             <TaskPane key={`${game.id}:${task.taskId}:${account?.id ?? ""}`} game={game} task={task} account={account}
-              note={<Note note={run.notes[task.taskId]} />} runBusy={run.busy !== null} onRun={() => runTask(task)} locked={switchLocked} where={desk ? undefined : pickers?.place} />
+              note={<Note note={run.notes[task.taskId]} />} runBusy={run.busy !== null} onRun={() => runTask(task)}
+              onRunPreset={(presetId) => runTask(task, presetId)} locked={switchLocked} where={desk ? undefined : pickers?.place} />
           )}
           {!desk && context}
         </div>
@@ -156,8 +157,9 @@ function TaskList({ game, current, account, notes, busy, onRun, locked, blocked 
 }
 
 /** The middle column: the task's name and ★, the bar fixed at the top, the steps to jump to, and every settings card. */
-function TaskPane({ game, task, account, note, runBusy, onRun, locked, where }: {
-  game: Game; task: GameTask; account?: GameAccount; note: ReactNode; runBusy: boolean; onRun: () => void; locked?: boolean; where?: ReactNode;
+function TaskPane({ game, task, account, note, runBusy, onRun, onRunPreset, locked, where }: {
+  game: Game; task: GameTask; account?: GameAccount; note: ReactNode; runBusy: boolean; onRun: () => void; onRunPreset?: (presetId: string) => void;
+  locked?: boolean; where?: ReactNode;
 }) {
   const [favorites, toggleFavorite] = useFavorites();
   const key = favKey(game.id, task.taskId);
@@ -181,7 +183,7 @@ function TaskPane({ game, task, account, note, runBusy, onRun, locked, where }: 
   }
   return (
     <SettingsForm desk head={head} account={account} task={{ targetId: game.id, taskId: task.taskId, name: task.name }}
-      stepHref={stepHref} runBusy={runBusy} onRun={onRun} where={where}
+      stepHref={stepHref} runBusy={runBusy} onRun={onRun} onRunPreset={locked ? undefined : onRunPreset} where={where}
       runLocked={locked ? <ProLimitButton small text="开跑" what="自动切号" label="切号运行需 Pro，去开通" /> : undefined} />
   );
 }
