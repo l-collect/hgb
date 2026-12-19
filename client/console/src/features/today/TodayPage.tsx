@@ -53,6 +53,17 @@ function deviceTrouble(device: Device, jobs: Job[]): string | null {
   return tone === "warn" ? label : null;
 }
 
+/** Under a device's name: what it runs now and how many wait behind, else its App version; offline, when it was last seen. */
+function deviceLine(device: Device, jobs: Job[]): string {
+  if (!device.online) return `上次在线 ${shortTime(device.lastSeenAt)}`;
+  const running = jobs.find((job) => job.deviceId === device.id && (job.state === "RUNNING" || job.state === "LEASED"));
+  const waiting = jobs.filter((job) => job.deviceId === device.id && job.state === "QUEUED").length;
+  if (running) return `在跑 ${running.taskName}${running.accountName ? ` · ${running.accountName}` : ""}${waiting ? ` · 后面 ${waiting} 个` : ""}`;
+  if (waiting) return `排队 ${waiting} 个`;
+  if (device.apps.length === 0) return "还没有支持的游戏";
+  return device.appVersion ? `App ${device.appVersion}` : device.apps.map((app) => app.name).join("、");
+}
+
 /**
  * 今天 (the home page): what needs a hand first, then what runs now, what comes next, the devices in one line, how
  * today went, and every run below. It follows the account chosen in the top bar.
@@ -130,7 +141,7 @@ export function TodayPage() {
             const [label, tone] = deviceStatus(device, data.jobs);
             return (
               <RowLink key={device.id} to={paths.device(device.id)}>
-                <span className={s.what}><b>{device.name}</b><span className={s.why}>{device.online ? device.apps.map((app) => app.name).join("、") || "还没有支持的游戏" : `上次在线 ${shortTime(device.lastSeenAt)}`}</span></span>
+                <span className={s.what}><b>{device.name}</b><span className={s.why}>{deviceLine(device, data.jobs)}</span></span>
                 <Pill tone={tone} dot>{label}</Pill>
               </RowLink>
             );

@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api, ApiFailure, enc } from "../../api/client";
 import type { App, Device, GameAccount, Job, JobPage, JobState } from "../../api/types";
 import { Button, Empty, ErrorCard, Loading, Pill, RowLink } from "../../components/ui";
 import { ask } from "../../components/Confirm";
 import { orToast } from "../../components/useAction";
 import { toast } from "../../components/Toast";
-import { ACTIVE, jobPaused, jobSource, jobStatus, pageWords, shortTime, waitReason } from "../../format";
+import { ACTIVE, clockOf, dayLabel, jobPaused, jobSource, jobStatus, pageWords, shortTime, waitReason } from "../../format";
 import { paths } from "../../router";
 import { usePro } from "../../components/Pro";
 import { useConsole } from "../../state/context";
@@ -121,24 +121,30 @@ export function runNote(job: Job): string {
  * its state at the end, then one muted line, cut short when too long: when it started · the device (only with more than
  * one) · the plan · why it failed or waits.
  */
-export function RunRows({ jobs, devices, columns, limit }: { jobs: Job[]; devices: Device[]; columns: RunColumn[]; limit?: number }) {
+export function RunRows({ jobs, devices, columns, limit, byDay }: { jobs: Job[]; devices: Device[]; columns: RunColumn[]; limit?: number; byDay?: boolean }) {
   const [all, setAll] = useState(false);
   const shown = limit && !all ? jobs.slice(0, limit) : jobs;
   return (
     <>
-      {shown.map((job) => {
+      {shown.map((job, index) => {
         const [label, tone] = jobStatus(job, devices);
         const note = runNote(job);
-        const sub = [shortTime(job.createdAt), columns.includes("place") && devices.length > 1 ? jobPlace(job, devices) : null,
+        // [byDay]: a row per day above its runs, which then show only the hour.
+        const day = byDay ? dayLabel(job.createdAt) : "";
+        const newDay = byDay && (index === 0 || dayLabel(shown[index - 1].createdAt) !== day);
+        const sub = [byDay ? clockOf(job.createdAt) : shortTime(job.createdAt), columns.includes("place") && devices.length > 1 ? jobPlace(job, devices) : null,
           columns.includes("source") ? jobSource(job).replace(/^计划 · /, "") : null].filter(Boolean).join(" · ");
         return (
-          <RowLink key={job.id} to={paths.job(job.id)}>
+          <Fragment key={job.id}>
+          {newDay && <div className={s.dayRow}>{day}</div>}
+          <RowLink to={paths.job(job.id)}>
             <span className={s.runLine}>
               <span className={s.task}>{job.taskName}{job.accountName ? <span className={s.runAccount}> · {job.accountName}</span> : null}</span>
               <span className={s.state}><Pill tone={tone} live={ACTIVE.has(job.state)}>{label}</Pill></span>
             </span>
             <span className={s.runSub}>{sub}{note && <>{sub && " · "}<span className={job.state === "FAILED" ? s.noteFail : s.noteWait}>{note}</span></>}</span>
           </RowLink>
+          </Fragment>
         );
       })}
       {limit && jobs.length > limit ? <div className={s.more}><Button variant="link" onClick={() => setAll(!all)}>{all ? "收起" : `全部 ${jobs.length} 条`}</Button></div> : null}
@@ -284,7 +290,7 @@ export function PagedRuns({ query, devices, columns, empty = "还没有战报" }
   const pages = useJobPages(query);
   if (!pages.items) return pages.error ? <ErrorCard text={pages.error} retry={pages.retry} /> : <Loading />;
   if (!pages.items.length) return <Empty>{empty}</Empty>;
-  return <><RunRows jobs={pages.items} devices={devices} columns={columns} /><MoreRuns pages={pages} /></>;
+  return <><RunRows byDay jobs={pages.items} devices={devices} columns={columns} /><MoreRuns pages={pages} /></>;
 }
 
 /**

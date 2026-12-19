@@ -66,57 +66,85 @@ export async function switchPlan(account: GameAccount, { plan, preset }: PlanEnt
   if (plan) await api(`/api/plans/${enc(plan.id)}`, { method: "PUT", body: saveOf(plan, { enabled: on }) });
   else if (on && preset) await api(`/api/accounts/${enc(account.id)}/plans`, { method: "POST", body: presetSaveOf(preset, true) });
 }
+/**
+ * Enabled plans first, the rest folded under 「没启用 N 个」 (as Reminders folds done items). A plan that was on when
+ * the list was first drawn, or switched on since, keeps its place above until the page is left, so switching one off
+ * does not make it jump away under the cursor. With none enabled, nothing is folded.
+ */
+export function useEnabledFirst(entries: PlanEntry[]): { on: PlanEntry[]; off: PlanEntry[] } {
+  const seen = useRef(new Set<string>());
+  for (const entry of entries) if (entry.plan?.enabled) seen.current.add(entry.key);
+  const on = entries.filter((entry) => seen.current.has(entry.key));
+  if (on.length === 0) return { on: entries, off: [] };
+  return { on, off: entries.filter((entry) => !seen.current.has(entry.key)) };
+}
+/** The fold under the enabled plans: 「没启用 12 个 ›」, opening them in place. */
+export function FoldRow({ count, open, toggle, className }: { count: number; open: boolean; toggle: () => void; className?: string }) {
+  return (
+    <button type="button" className={join(s.foldRow, className)} aria-expanded={open} onClick={toggle}>
+      <span>没启用 {count} 个</span><span className={s.foldMark} aria-hidden="true">{open ? "收起" : "展开"}</span>
+    </button>
+  );
+}
 export const planHref = (account: GameAccount, { plan, preset }: PlanEntry) => plan ? paths.planEdit(account.id, plan.id) : paths.presetEdit(account.id, preset!.id);
 
 /** 定时计划: presets and the account's own plans by time; the switch enables one (a preset is copied with its defaults). */
 export function PlanList({ account, game, plans, jobs = [], title = "定时计划" }: { account: GameAccount; game?: Game; plans: Plan[]; jobs?: Job[]; title?: string }) {
   const { data: { devices } } = useConsole();
   const unified = planEntries(account, game, plans);
+  const { on, off } = useEnabledFirst(unified);
+  const [showOff, setShowOff] = useState(false);
 
   const enabledCount = unified.filter((u) => u.plan?.enabled).length;
   const pro = usePro();
   // Plans count over all accounts, as the server counts them; a preset switched on becomes one too.
   const full = pro.full("maxPlans", plans.length);
 
+  const row = (entry: PlanEntry) => {
+    const { key, plan, preset } = entry;
+    const enabled = plan?.enabled ?? false;
+    const tasks = plan?.tasks ?? preset?.tasks ?? [];
+    const source = plan ?? preset!;
+    const taskNames = tasks.length <= 2
+      ? tasks.map((t) => t.name).join(" · ")
+      : `${tasks.slice(0, 2).map((t) => t.name).join(" · ")} 等 ${tasks.length} 项`;
+    const targetHref = planHref(account, entry);
+    const next = planNext(plan);
+    const last = plan ? planLast(plan, jobs, devices) : null;
+    return (
+      <div key={key} className={s.planRow} data-off={enabled ? undefined : "true"}>
+        <Link to={targetHref} className={s.planLink}>
+          <span className={s.planTime}>
+            <b className={ui.mono}>{clockText(source.minuteOfDay)}</b>
+            <span className={ui.tiny}>{cycleLine(source.days, source.jitterMinutes)}</span>
+          </span>
+          <span className={s.planMain}>
+            <span className={s.planName}><b>{source.name}</b>{!preset && <Tag>自建</Tag>}</span>
+            <span className={`${ui.tiny} ${s.ellipsis}`}>{taskNames || "未选任务"}</span>
+            {(next || last) && (
+              <span className={join(ui.tiny, s.planWhen)}>
+                {next && <span>{next}</span>}
+                {last && <span className={s.planLast}>上次 {shortTime(last.at)} <Pill tone={last.tone}>{last.label}</Pill></span>}
+              </span>
+            )}
+          </span>
+        </Link>
+        {full && !plan ? <ProLockButton name={`启用${source.name}`} />
+          : <LiveSwitch label={`启用${source.name}`} checked={enabled} save={(on) => switchPlan(account, entry, on)} />}
+      </div>
+    );
+  };
+
   return (
     <Card as="section" flush aria-label={title}>
       <CardHead title={title} aside={<PlanCounts enabled={enabledCount} full={full} used={plans.length} newPlan={() => navigate(paths.planNew(account.id))} />} />
       {unified.length === 0 ? (
         <Empty>还没有计划，点「＋ 新建」</Empty>
-      ) : unified.map((entry) => {
-        const { key, plan, preset } = entry;
-        const enabled = plan?.enabled ?? false;
-        const tasks = plan?.tasks ?? preset?.tasks ?? [];
-        const source = plan ?? preset!;
-        const taskNames = tasks.length <= 2
-          ? tasks.map((t) => t.name).join(" · ")
-          : `${tasks.slice(0, 2).map((t) => t.name).join(" · ")} 等 ${tasks.length} 项`;
-        const targetHref = planHref(account, entry);
-        const next = planNext(plan);
-        const last = plan ? planLast(plan, jobs, devices) : null;
-        return (
-          <div key={key} className={s.planRow}>
-            <Link to={targetHref} className={s.planLink}>
-              <span className={s.planTime}>
-                <b className={ui.mono}>{clockText(source.minuteOfDay)}</b>
-                <span className={ui.tiny}>{cycleLine(source.days, source.jitterMinutes)}</span>
-              </span>
-              <span className={s.planMain}>
-                <span className={s.planName}><b>{source.name}</b>{!preset && <Tag>自建</Tag>}</span>
-                <span className={`${ui.tiny} ${s.ellipsis}`}>{taskNames || "未选任务"}</span>
-                {(next || last) && (
-                  <span className={join(ui.tiny, s.planWhen)}>
-                    {next && <span>{next}</span>}
-                    {last && <span className={s.planLast}>上次 {shortTime(last.at)} <Pill tone={last.tone}>{last.label}</Pill></span>}
-                  </span>
-                )}
-              </span>
-            </Link>
-            {full && !plan ? <ProLockButton name={`启用${source.name}`} />
-              : <LiveSwitch label={`启用${source.name}`} checked={enabled} save={(on) => switchPlan(account, entry, on)} />}
-          </div>
-        );
-      })}
+      ) : <>
+        {on.map(row)}
+        {off.length > 0 && <FoldRow count={off.length} open={showOff} toggle={() => setShowOff(!showOff)} />}
+        {showOff && off.map(row)}
+      </>}
     </Card>
   );
 }

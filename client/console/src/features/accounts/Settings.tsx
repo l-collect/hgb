@@ -400,9 +400,9 @@ export function SettingsForm({
   // Whose settings these are: the account's own copy, which every plan uses unless it changes a value for itself.
   const scope = (
     <p className={s.scope}>
-      {peers.length > 1
+      账号 {peers.length > 1
         ? <TextSelect label="哪个账号的参数" value={account.id} options={peers.map((item): [string, string] => [item.id, item.name])} onChange={(id) => setCurrentAccount(id)} />
-        : <b>{account.name}</b>}的参数 · ▶ 跑在这个账号上{where && <> · 设备 {where}</>}
+        : <b>{account.name}</b>}{where && <> · 设备 {where}</>}
     </p>
   );
   if (desk) {
@@ -597,10 +597,13 @@ function PresetBar({ account, task, fields, values, apply, onRun, busy }: {
     });
   });
   if (presets === null) return null;
+  // None saved yet: one quiet button instead of a whole card.
+  if (presets.length === 0 && !naming) {
+    return <Button small variant="link" style={{ alignSelf: "flex-start" }} onClick={() => { setNaming(true); setName(""); }}>＋ 把当前参数存为一套</Button>;
+  }
   return (
     <Card>
       <CardHead title="参数套" aside={!naming && <Button small onClick={() => { setNaming(true); setName(""); }}>＋ 存为一套</Button>} />
-      {presets.length === 0 && !naming && <p className={ui.tiny}>把常用的几组参数各存一套，跑的时候直接挑，不用每次改。</p>}
       {presets.length > 0 && <Chips label="参数套" items={presets.map((p): [string, string] => [p.id, p.name])} value={picked} onChange={(id) => setPicked(id === picked ? null : id)} />}
       {chosen && (
         <Row>

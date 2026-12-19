@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { Job } from "../../api/types";
 import { Button, Card, Empty, ErrorCard, Loading, Pill, SegmentTabs, TextSelect, join, ui } from "../../components/ui";
 import { useAction } from "../../components/useAction";
-import { ACTIVE, jobStatus, jobWaiting, pageWords, shortTime, waitNext, waitReason } from "../../format";
+import { ACTIVE, clockOf, dayLabel, jobStatus, jobWaiting, pageWords, shortTime, waitNext, waitReason } from "../../format";
 import { Link, navigate, paths, useQuery } from "../../router";
 import { useConsole } from "../../state/context";
 import { useDesk } from "../../shell/useWidth";
@@ -86,6 +86,11 @@ export function RunsDesk({ accountId: followed }: { accountId?: string } = {}) {
   const shut = () => { const next = new URLSearchParams(query); next.delete("job"); const rest = next.toString(); navigate(rest ? `${paths.devices}?${rest}` : paths.devices, { replace: true }); };
   const sortBy = (column: Column) => setSort(sort?.[0] === column ? (sort[1] === -1 ? [column, 1] : null) : [column, -1]);
   const accounts = data.accounts;
+  // One account chosen: its name on every row says nothing, so the column goes.
+  const columns = accountId ? COLUMNS.filter(([column]) => column !== "account") : COLUMNS;
+  const cols = accountId ? s.colsOne : s.cols;
+  // By time (as the server sends them, or sorted by 开始): a row per day above its runs, and the runs show only the hour.
+  const byDay = !sort || sort[0] === "start";
 
   const table = (
     <section className={d.stack} aria-labelledby="runs">
@@ -97,8 +102,8 @@ export function RunsDesk({ accountId: followed }: { accountId?: string } = {}) {
         {followed === undefined && accounts.length > 1 && <TextSelect label="账号" value={accountId} onChange={setAccountId} options={[["", "全部账号"], ...accounts.map((a): [string, string] => [a.id, a.name])]} />}
       </div>
       <Card flush className={d.table} role="table" aria-label="战报">
-        <div role="row" className={join(d.trow, d.thead, s.cols)}>
-          {COLUMNS.map(([column, label]) => {
+        <div role="row" className={join(d.trow, d.thead, cols)}>
+          {columns.map(([column, label]) => {
             const way = sort?.[0] === column ? sort[1] : 0;
             return (
               <span key={column} role="columnheader" aria-sort={way === 1 ? "ascending" : way === -1 ? "descending" : "none"}>
@@ -110,20 +115,30 @@ export function RunsDesk({ accountId: followed }: { accountId?: string } = {}) {
           })}
         </div>
         {!pages.items ? (pages.error ? <ErrorCard text={pages.error} retry={pages.retry} /> : <Loading />)
-          : runs.length === 0 ? <Empty>没有战报</Empty> : runs.map((job) => {
+          : runs.length === 0 ? <Empty>没有战报</Empty> : runs.map((job, index) => {
           const [label, tone] = jobStatus(job, data.devices);
+          const note = runNote(job);
+          const day = byDay ? dayLabel(job.createdAt) : "";
+          const newDay = byDay && (index === 0 || dayLabel(runs[index - 1].createdAt) !== day);
           return (
-            <div key={job.id} role="row" tabIndex={0} className={join(d.trow, d.clickable, s.cols, job.id === selected?.id && d.selected)}
-              aria-selected={desk ? job.id === selected?.id : undefined}
-              onClick={() => open(job)} onKeyDown={(e) => { if (e.key === "Enter") open(job); }}>
-              <b role="cell" className={s.task}>{job.taskName}</b>
-              <span role="cell">{job.accountName ?? "—"}</span>
-              <span role="cell" className={ui.tiny}>{job.planName ?? "手动"}</span>
-              <span role="cell" className={ui.tiny}>{jobPlace(job, data.devices)}</span>
-              <span role="cell" className={join(ui.mono, s.nowrap)}>{shortTime(job.createdAt)}</span>
-              <span role="cell" className={ui.tiny}>{took(tookMs(job))}</span>
-              <span role="cell"><Pill tone={tone} live={ACTIVE.has(job.state)}>{label}</Pill>{runNote(job) && <span className={job.state === "FAILED" ? s.reasonBad : s.reason} title={runNote(job)}>{runNote(job)}</span>}</span>
-            </div>
+            <Fragment key={job.id}>
+              {newDay && <div role="row" className={s.dayRow}><span role="cell">{day}</span></div>}
+              <div role="row" tabIndex={0} className={join(d.trow, d.clickable, cols, job.id === selected?.id && d.selected)}
+                aria-selected={desk ? job.id === selected?.id : undefined}
+                onClick={() => open(job)} onKeyDown={(e) => { if (e.key === "Enter") open(job); }}>
+                {/* Why it stopped goes under the task, where it has room, not squeezed beside the result. */}
+                <span role="cell" className={s.taskCell}>
+                  <b className={s.task}>{job.taskName}</b>
+                  {note && <span className={job.state === "FAILED" ? s.reasonBad : s.reason} title={note}>{note}</span>}
+                </span>
+                {!accountId && <span role="cell">{job.accountName ?? "—"}</span>}
+                <span role="cell" className={ui.tiny}>{job.planName ?? "手动"}</span>
+                <span role="cell" className={ui.tiny}>{jobPlace(job, data.devices)}</span>
+                <span role="cell" className={join(ui.mono, s.nowrap)}>{byDay ? clockOf(job.createdAt) : shortTime(job.createdAt)}</span>
+                <span role="cell" className={ui.tiny}>{took(tookMs(job))}</span>
+                <span role="cell"><Pill tone={tone} live={ACTIVE.has(job.state)}>{label}</Pill></span>
+              </div>
+            </Fragment>
           );
         })}
         <MoreRuns pages={pages} />

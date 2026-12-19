@@ -2,7 +2,7 @@ import { useState, type ReactNode, useEffect } from "react";
 import { api, enc } from "../../api/client";
 import type { Device, App, Game, GameAccount, GameTask, Plan } from "../../api/types";
 import { RunningHero } from "../../components/Hero";
-import { Button, ButtonLink, Card, CardHead, Empty, LiveSwitch, PageHeader, Pill, Row, Segments, SegmentTabs, TextSelect, join, ui, Tag, CategoryTile } from "../../components/ui";
+import { Button, ButtonLink, Card, CardHead, Empty, LiveSwitch, PageHeader, Pill, Row, Segments, SegmentTabs, TextSelect, join, ui, Tag } from "../../components/ui";
 import { clockText, jobStatus, shortTime } from "../../format";
 import { leave, Link, navigate, paths, useQuery } from "../../router";
 import { useConsole } from "../../state/context";
@@ -131,7 +131,6 @@ function TaskList({ game, current, account, notes, busy, onRun, locked, blocked 
             const state = taskState(data.jobs, task, account?.id, data.devices);
             return (
               <div key={task.taskId} className={d.pick} aria-current={task.taskId === current ? "true" : undefined}>
-                <span className={s.rowTile}><CategoryTile category={task.category} small /></span>
                 <Link to={paths.taskDetail(task.targetId, task.taskId, account?.id)} className={d.pickLink} aria-current={task.taskId === current ? "page" : undefined}>
                   <span className={s.titleLine}>
                     <b className={s.titleText}>{task.name}</b>
