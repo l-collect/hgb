@@ -1,13 +1,13 @@
 # 桌面安装包：Windows exe（windows-latest）和 macOS dmg（macos-latest，Apple 芯片），从 l-collect/hgb-private 打包，只手动触发。
 #
 # - jpackage 不能交叉打包，所以放在 Windows 机器上跑；公开库的 Actions 分钟不计费。
-# - 产物只作为本次运行的 Artifact（保留 14 天），不建 Release：对外分发前还要用户决定 MaaFramework 的分发与合规。
+# - 产物只作为本次运行的 Artifact（保留 14 天），不建 Release。
 # - dmg：本库 Secrets 配齐 MACOS_CERT_P12_BASE64、MACOS_CERT_PASSWORD、MACOS_SIGN_IDENTITY、APPLE_ID、
 #   APPLE_APP_PASSWORD、APPLE_TEAM_ID 时用 Developer ID 签名并公证（要 Apple 开发者账号，现在没有）；否则用免费的
 #   ad-hoc 签名、不公证。第一次打开：在「应用程序」里右键 Hgb →「打开」，或到「系统设置 → 隐私与安全性」点「仍要打开」，
 #   或执行 xattr -dr com.apple.quarantine /Applications/Hgb.app。
-# - 安装包和 zip 都不含 MaaFramework 和任务包：装好后把 maa（发布包解开，含 bin）、bundle 放在 Hgb.exe 旁边，
-#   或在程序设置里指定文件夹（见 hgb-private docs/research/windows-exe.md）。
+# - 安装包和 zip 不含 MaaFramework：2026-12-21 起模拟器的识别（找图、读字）和控制（adb）都是内置的，不再需要 Maa；
+#   读字模型随任务包下发，程序自己拉。只有控制阴阳师桌面端窗口还要 Maa（maa/bin 放在 Hgb.exe 旁边或在设置里指定）。
 name: Windows exe 与 macOS dmg
 
 on:
