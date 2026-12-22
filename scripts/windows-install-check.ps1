@@ -1,7 +1,7 @@
 # 一条路走到底并核对结果；有一条不对就以非 0 结束。
 #   upgrade    装 -Old → 打开、放数据、开自启 → 退出 → 手动装 -New → 再打开：版本换了，数据还在
 #   update     装 -Old → 在设置里检查更新、下载、安装并重开（从公开 Release 拿最新版）→ 自己重开，数据还在
-#   failed     装 -Old → 下载好更新后把安装包换成一个必定失败的程序 → 安装并重开：旧版自己重开，数据还在
+#   failed     同 update，但下载好后把安装包换成一个必定失败的程序：旧版自己重开，数据还在（-Old 要比线上旧，手动跑）
 #   uninstall  装 -Old → 在设置里卸载（-Drop 连数据一起删）
 param([ValidateSet('upgrade', 'update', 'failed', 'uninstall')][string]$Do, [string]$Old, [string]$New, [string]$Expect, [switch]$Drop, [switch]$OldData)
 . "$PSScriptRoot/windows-desk.ps1"
@@ -62,3 +62,4 @@ if ($Do -eq 'uninstall') {
 }
 if ($script:bad) { Look '最后'; Get-Content "$Data\log.txt" -Encoding utf8 -ErrorAction SilentlyContinue -Tail 30; Say "$($script:bad) 条不对"; exit 1 }
 Say '全对'
+exit 0

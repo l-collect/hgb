@@ -1,10 +1,24 @@
+# 在干净的 Windows 机器上像人一样点一遍安装包：装、打开、手动升级、应用里更新、卸载，核对版本、数据、自启和进程。
+#
+# - windows-exe.yml 打好包后调用 candidate：没全过就不发 Release；发完再调用 published，走一遍真正的在线更新。
+# - 也可以手动触发 published，查线上某个版本。
+# - 点按位置写死在 scripts/windows-install-check.ps1 里，设置页改了排版就要跟着改；每一步的画面在日志和 Artifact 里。
+# - 只装护肝宝，不登录、不连模拟器。
 name: Windows 安装检查
+
 on:
-  push:
-    branches: [feat/project-thread-wrkpul]
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+      stage: { type: string, required: true, description: candidate（本次运行打的包）或 published（Release 上的包） }
+  workflow_dispatch:
+    inputs:
+      version: { type: string, required: true, description: 已发布的 Windows 版本，例如 0.1.6；从它的上一个版本在线更新 }
+
 permissions:
   contents: read
   actions: read
+
 jobs:
   check:
     name: ${{ matrix.name }}
@@ -13,20 +27,37 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: 卸载删数据, run: 50947832413, v: 0.1.6, args: "-Do uninstall -Drop" }
-          - { name: 卸载留数据, run: 50947832413, v: 0.1.6, args: "-Do uninstall" }
-          - { name: 在线更新, run: 50947828107, v: 0.1.4, args: "-Do update -Expect 0.1.5" }
-          - { name: 更新失败, run: 50947828107, v: 0.1.4, args: "-Do failed" }
-          - { name: 手动升级, run: 50947832413, v: 0.1.6, args: "-Do upgrade -New (Get-ChildItem old/*.exe).FullName -Expect 0.1.6", old: pub }
+        include: ${{ fromJSON(inputs.stage == 'candidate' && '[{"name":"手动升级","do":"upgrade"},{"name":"卸载并删数据","do":"uninstall","drop":true},{"name":"卸载留数据","do":"uninstall"}]' || '[{"name":"在线更新","do":"update"}]') }}
     steps:
       - uses: actions/checkout@v4
-      - if: matrix.run
+      - if: inputs.stage == 'candidate'
         uses: actions/download-artifact@v4
-        with: { name: "hgb-windows-${{ matrix.v }}", path: old, run-id: "${{ matrix.run }}", github-token: "${{ github.token }}" }
-      - shell: pwsh
-        env: { GH_TOKEN: "${{ github.token }}" }
+        with:
+          name: hgb-windows-${{ inputs.version }}
+          path: candidate
+      - name: Install, drive and check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          DO: ${{ matrix.do }}
+          DROP: ${{ matrix.drop }}
         run: |
-          gh release download win-v0.1.5 -R l-collect/hgb -p '*.exe' -D pkg; Move-Item pkg/*.exe pkg/new.exe
-          $old = if ('${{ matrix.old }}' -ne 'pub') { (Get-ChildItem old/*.exe).FullName } else { 'pkg/new.exe' }
-          ./scripts/windows-install-check.ps1 -Old $old ${{ matrix.args }}
+          $ErrorActionPreference = 'Stop'
+          $candidate = "candidate/Hgb-$env:VERSION.exe"
+          if ($env:DO -eq 'uninstall') { ./scripts/windows-install-check.ps1 -Do uninstall -Old $candidate -Drop:($env:DROP -eq 'true'); exit $LASTEXITCODE }
+          # 上一个已发布的版本：号码比它小的里面最大的。
+          $before = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft or .prerelease | not) | .tag_name' |
+            Where-Object { $_ -match '^win-v\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_.Substring(5) } |
+            Where-Object { $_ -lt [version]$env:VERSION } | Sort-Object | Select-Object -Last 1
+          if (-not $before) { Write-Host '没有更早的版本可以升'; exit 0 }
+          gh release download "win-v$before" -R $env:GITHUB_REPOSITORY -p "hgb-win-$before.exe" -D old
+          $rest = if ($env:DO -eq 'upgrade') { @{ New = $candidate } } else { @{} }
+          ./scripts/windows-install-check.ps1 -Do $env:DO -Old "old/hgb-win-$before.exe" -Expect $env:VERSION @rest
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-install-${{ inputs.stage || 'published' }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/shots
+          retention-days: 3
