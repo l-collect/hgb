@@ -6,50 +6,27 @@ permissions:
   contents: read
   actions: read
 jobs:
-  fresh:
+  check:
+    name: ${{ matrix.name }}
     runs-on: windows-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 卸载删数据, args: "-Do uninstall -Drop" }
+          - { name: 卸载留数据, args: "-Do uninstall" }
+          - { name: 0.1.1 升 0.1.5, run: 50438708168, v: 0.1.1, args: "-Do upgrade -OldData -New pkg/new.exe -Expect 0.1.5" }
+          - { name: 0.1.2 升 0.1.5, run: 50714375538, v: 0.1.2, args: "-Do upgrade -OldData -New pkg/new.exe -Expect 0.1.5" }
+          - { name: 0.1.4 升 0.1.5, run: 50722277019, v: 0.1.4, args: "-Do upgrade -New pkg/new.exe -Expect 0.1.5" }
     steps:
       - uses: actions/checkout@v4
-      - name: probe
-        shell: pwsh
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          . ./scripts/windows-desk.ps1
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
-          gh release download win-v0.1.5 -R l-collect/hgb -p '*.exe' -D pkg
-          $p = Start-Process pkg/hgb-win-0.1.5.exe -PassThru
-          Follow-Wizard $p install
-          Look "after install exit=$($p.ExitCode)"
-          Start-Process "$Install\Hgb.exe"; Place-Hgb; Shot 'started'; Look 'started'
-          Start-Sleep 12; Shot 'later'
-          foreach ($y in 400,450,500,550) { Click 90 $y; Shot "side-$y" }
-          Look 'end'; Get-Content "$Data\log.txt" -Encoding utf8 -ErrorAction Continue
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: shots-fresh, path: "${{ runner.temp }}/shots", retention-days: 3 }
-  old:
-    runs-on: windows-latest
-    timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { include: [ { v: 0.1.1, run: 50438708168 }, { v: 0.1.2, run: 50714375538 }, { v: 0.1.4, run: 50722277019 } ] } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - if: matrix.run
+        uses: actions/download-artifact@v4
         with: { name: "hgb-windows-${{ matrix.v }}", path: old, run-id: "${{ matrix.run }}", github-token: "${{ github.token }}" }
-      - name: probe
-        shell: pwsh
+      - shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          . ./scripts/windows-desk.ps1
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
-          gh release download win-v0.1.5 -R l-collect/hgb -p '*.exe' -D pkg
-          $q = Start-Process (Get-ChildItem old/*.exe).FullName -PassThru; Follow-Wizard $q old; Look 'old installed'
-          Start-Process "$Install\Hgb.exe"; Place-Hgb; Start-Sleep 12; Shot 'old-started'; Look 'old started'
-          Say '旧版开着时直接装 0.1.5'
-          $p = Start-Process pkg/hgb-win-0.1.5.exe -PassThru
-          Follow-Wizard $p upgrade
-          Look "upgraded while running exit=$($p.ExitCode)"
-          Start-Process "$Install\Hgb.exe"; Place-Hgb; Shot 'new-started'; Look 'new started'; Get-Content "$Data\log.txt" -Encoding utf8 -ErrorAction Continue
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "shots-old-${{ matrix.v }}", path: "${{ runner.temp }}/shots", retention-days: 3 }
+          gh release download win-v0.1.5 -R l-collect/hgb -p '*.exe' -D pkg; Move-Item pkg/*.exe pkg/new.exe
+          $old = if (Test-Path old) { (Get-ChildItem old/*.exe).FullName } else { 'pkg/new.exe' }
+          ./scripts/windows-install-check.ps1 -Old $old ${{ matrix.args }}

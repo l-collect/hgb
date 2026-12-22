@@ -42,11 +42,11 @@ function Click($x, $y) { [void][Desk]::SetCursorPos($x, $y); Start-Sleep -Millis
 function Wheel($x, $y, $notches) { [void][Desk]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 200; 1..[math]::Abs($notches) | ForEach-Object { [Desk]::mouse_event(0x800, 0, 0, 120 * [math]::Sign($notches), [UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }; Start-Sleep -Milliseconds 700 }
 function Hgb-Processes { @(Get-CimInstance Win32_Process -Filter "Name='Hgb.exe'") }
 function Hgb-Window { [Desk]::Windows() | Where-Object { $_.Title -eq '护肝宝' } | Select-Object -First 1 }
-# 窗口固定放在 (0,0)、1280x860，点按坐标才对得上。
+# 窗口固定放在 (0,0)、1280x1000，点按坐标才对得上。
 function Place-Hgb($seconds = 60) {
   $until = (Get-Date).AddSeconds($seconds)
   while (-not ($w = Hgb-Window)) { if ((Get-Date) -gt $until) { return $false }; Start-Sleep 1 }
-  Start-Sleep 5; [void][Desk]::MoveWindow($w.Handle, 0, 0, 1280, 860, $true); [void][Desk]::SetForegroundWindow($w.Handle); Start-Sleep 3; return $true
+  Start-Sleep 5; [void][Desk]::MoveWindow($w.Handle, 0, 0, 1280, 1000, $true); [void][Desk]::SetForegroundWindow($w.Handle); Start-Sleep 3; return $true
 }
 # 安装向导：一路按回车（默认按钮），直到安装程序结束。每一步截图。
 function Follow-Wizard($process, $name, $seconds = 180) {
