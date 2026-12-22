@@ -1,8 +1,9 @@
 # 一条路走到底并核对结果；有一条不对就以非 0 结束。
 #   upgrade    装 -Old → 打开、放数据、开自启 → 退出 → 手动装 -New → 再打开：版本换了，数据还在
 #   update     装 -Old → 在设置里检查更新、下载、安装并重开（从公开 Release 拿最新版）→ 自己重开，数据还在
+#   failed     装 -Old → 下载好更新后把安装包换成一个必定失败的程序 → 安装并重开：旧版自己重开，数据还在
 #   uninstall  装 -Old → 在设置里卸载（-Drop 连数据一起删）
-param([ValidateSet('upgrade', 'update', 'uninstall')][string]$Do, [string]$Old, [string]$New, [string]$Expect, [switch]$Drop, [switch]$OldData)
+param([ValidateSet('upgrade', 'update', 'failed', 'uninstall')][string]$Do, [string]$Old, [string]$New, [string]$Expect, [switch]$Drop, [switch]$OldData)
 . "$PSScriptRoot/windows-desk.ps1"
 $script:bad = 0
 function Check($what, $ok) { if ($ok) { Say "通过：$what" } else { $script:bad++; Say "失败：$what" } }
@@ -32,14 +33,19 @@ if ($Do -eq 'upgrade') {
   Start-Process "$Install\Hgb.exe"; Check '新版打得开' (Place-Hgb); Click @Settings; Shot 'new'
   Check '数据还在' (Test-Path "$Data\keep-me.txt")
 }
-if ($Do -eq 'update') {
+if ($Do -in 'update', 'failed') {
   Click @Update; Start-Sleep 6; Shot 'checked'
   Click @Update; $got = Until 90 { Get-ChildItem "$Data\updates\*.exe" -ErrorAction SilentlyContinue }; Start-Sleep 3; Shot 'downloaded'; Check '下载好了' $got
+  if ($Do -eq 'failed') { Copy-Item "$env:SystemRoot\System32\where.exe" (Get-ChildItem "$Data\updates\*.exe").FullName -Force; $Expect = Version }
   $before = (Hgb-Processes).ProcessId; Click @Update
-  foreach ($i in 1..4) { Start-Sleep 2; Shot "installing-$i" }
-  Check "自己换成了 $Expect" (Until 90 { (Version) -eq $Expect })
+  $asked = $false
+  foreach ($i in 1..4) { Start-Sleep 2; Shot "installing-$i"; if ([Desk]::Windows() | Where-Object { $_.Title -eq 'Hgb Setup' }) { $asked = $true; break } }
+  # 0.1.5 自己更新时还会弹安装向导，要人点；之后的版本只有进度条。
+  if ($asked) { Say '  弹了安装向导'; $setup = Get-Process hgb-win-* -ErrorAction SilentlyContinue | Select-Object -First 1; if ($setup) { Follow-Wizard $setup 'update-wizard' } }
+  if ($Old -notmatch '0\.1\.5') { Check '没弹向导' (-not $asked) }
+  Check "装着的是 $Expect" (Until 90 { (Version) -eq $Expect })
   Check '自己重开了' (Until 60 { @(Hgb-Processes | Where-Object { $_.ProcessId -notin $before }).Count -gt 0 -and (Hgb-Window) })
-  [void](Place-Hgb); Click @Settings; Shot 'updated'; Look '更新后'
+  [void](Place-Hgb); Click @Settings; Start-Sleep 3; Shot 'updated'; Look '更新后'
   Check '只装着一份' ((Installed).Count -eq 1); Check '数据还在' (Test-Path "$Data\keep-me.txt")
   Check '脚本自己清掉了' (@(Get-ChildItem "$env:TEMP\hgb-update-*.ps1" -ErrorAction SilentlyContinue).Count -eq 0)
 }

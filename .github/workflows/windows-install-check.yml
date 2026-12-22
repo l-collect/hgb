@@ -14,11 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 卸载删数据, args: "-Do uninstall -Drop" }
-          - { name: 卸载留数据, args: "-Do uninstall" }
-          - { name: 0.1.1 升 0.1.5, run: 50438708168, v: 0.1.1, args: "-Do upgrade -OldData -New pkg/new.exe -Expect 0.1.5" }
-          - { name: 0.1.2 升 0.1.5, run: 50714375538, v: 0.1.2, args: "-Do upgrade -OldData -New pkg/new.exe -Expect 0.1.5" }
-          - { name: 0.1.4 升 0.1.5, run: 50722277019, v: 0.1.4, args: "-Do upgrade -New pkg/new.exe -Expect 0.1.5" }
+          - { name: 卸载删数据, run: 50947832413, v: 0.1.6, args: "-Do uninstall -Drop" }
+          - { name: 卸载留数据, run: 50947832413, v: 0.1.6, args: "-Do uninstall" }
+          - { name: 在线更新, run: 50947828107, v: 0.1.4, args: "-Do update -Expect 0.1.5" }
+          - { name: 更新失败, run: 50947828107, v: 0.1.4, args: "-Do failed" }
+          - { name: 手动升级, run: 50947832413, v: 0.1.6, args: "-Do upgrade -New (Get-ChildItem old/*.exe).FullName -Expect 0.1.6", old: pub }
     steps:
       - uses: actions/checkout@v4
       - if: matrix.run
@@ -28,5 +28,5 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release download win-v0.1.5 -R l-collect/hgb -p '*.exe' -D pkg; Move-Item pkg/*.exe pkg/new.exe
-          $old = if (Test-Path old) { (Get-ChildItem old/*.exe).FullName } else { 'pkg/new.exe' }
+          $old = if ('${{ matrix.old }}' -ne 'pub') { (Get-ChildItem old/*.exe).FullName } else { 'pkg/new.exe' }
           ./scripts/windows-install-check.ps1 -Old $old ${{ matrix.args }}
