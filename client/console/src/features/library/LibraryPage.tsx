@@ -11,7 +11,7 @@ import { NotFound } from "../ConsolePage";
 import { formatSettingValue, resolveTaskDefaults, SettingsForm, stepWillRun, summarizeWebTaskConfig, TaskStepsList } from "../accounts/Settings";
 import { Note, useRunNow, useSwitchLocked } from "../jobs/runs";
 import { ProLockButton, ProLimitButton, ProLockRow } from "../../components/Pro";
-import { InstallAppCard } from "../onboarding/Onboarding";
+import { StartGuide } from "../onboarding/StartGuide";
 import { DevStepButton, DevTaskMenu } from "./DevActions";
 import s from "./Library.module.css";
 
@@ -94,7 +94,7 @@ export function RunTaskRows({
   );
 }
 
-/** Above the task list while there is no account: 先添加账号才能运行 · 去添加 ›. */
+/** Above the task list while this game has no account but another has (with none at all 上手 asks for it): 先添加账号才能运行 · 去添加 ›. */
 export function RunNeeds() {
   return <p className={s.needs} role="note">先添加账号才能运行 · <Link to={paths.accounts} className={s.needsLink}>去添加 ›</Link></p>;
 }
@@ -125,7 +125,8 @@ export function LibraryPage() {
     return (
       <>
         <PageHeader title="任务" />
-        {data.devices.length === 0 ? <InstallAppCard /> : <Card><Empty>连上设备后同步任务</Empty></Card>}
+        <StartGuide until="run" />
+        {data.accounts.length > 0 && <Card><Empty>连上设备后同步任务</Empty></Card>}
       </>
     );
   }
@@ -145,7 +146,7 @@ export function LibraryPage() {
   return (
     <>
       <PageHeader title="任务" aside={gameAccounts.length === 0
-        ? <ButtonLink to={paths.accounts}>＋ 添加账号</ButtonLink>
+        ? data.accounts.length > 0 && <ButtonLink to={paths.accounts}>＋ 添加账号</ButtonLink>
         : (
           <span className={s.pickers}>
             <span className={ui.tiny}>在哪跑</span>
@@ -153,6 +154,7 @@ export function LibraryPage() {
               options={[["", "自动分配"], ...places.map((p): [string, string] => [p.value, p.label])]} />
           </span>
         )} />
+      <StartGuide until="run" />
       <RunningHero gameId={game.id} />
       {data.games.length > 1 && <Segments label="游戏" value={game.id} onChange={(id) => { setChosen(id); clear(); }} items={data.games.map((item) => [item.id, item.name])} />}
       <div className={s.filterBar}>
@@ -160,8 +162,7 @@ export function LibraryPage() {
         <button type="button" className={s.iconButton} aria-label="搜索" aria-pressed={searching}
           onClick={() => { if (searching) setQuery(""); setSearching(!searching); }}>{searchIcon}</button>
       </div>
-      {data.devices.length === 0 && <InstallAppCard />}
-      {gameAccounts.length === 0 && <RunNeeds />}
+      {gameAccounts.length === 0 && data.accounts.length > 0 && <RunNeeds />}
       {switchLocked && <Card flush><ProLockRow compact name="自动切号" label={`切到${activeAccount?.name ?? "这个账号"}跑`} /></Card>}
       {searching && <input type="search" className={s.search} autoFocus placeholder="搜任务" aria-label="搜任务" value={query} onChange={(e) => setQuery(e.target.value)} />}
 

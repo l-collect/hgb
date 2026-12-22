@@ -1,0 +1,5 @@
+/* Name, where it is signed in, and 添加 on one line; a phone stacks them. */
+.form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; width: 100%; }
+.name { flex: 0 1 240px; }
+.form button[type="submit"] { min-height: var(--control-height); }
+@media (max-width: 599px) { .name, .form button[type="submit"] { flex: 1 0 100%; } }

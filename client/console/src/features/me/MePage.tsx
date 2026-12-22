@@ -11,7 +11,7 @@ import { Link, paths, useQuery } from "../../router";
 import { useConsole } from "../../state/context";
 import { useDeveloper } from "../../state/developer";
 import { ProCount, ProLimitButton, usePro } from "../../components/Pro";
-import { APP_DOWNLOAD } from "../onboarding/Onboarding";
+import { DownloadLinks } from "../onboarding/downloads";
 import { BindEmail, ChangePassword, DeleteAccount, MergeCard } from "./AccountActions";
 import { AiSettingsRows } from "./AiSettings";
 import s from "./Me.module.css";
@@ -221,7 +221,7 @@ export function MeAccountPage() {
           </Row>
         ))}
         {showDevices && pro.full("maxDevices", data.devices.length) && <Row className={s.subRow}><Grow><span className={ui.tiny}>已达上限</span></Grow><ProLimitButton small text="添加" what="设备" /></Row>}
-        {showDevices && !pro.full("maxDevices", data.devices.length) && <Row className={s.subRow}><Grow><span className={ui.tiny}>在别的设备装 App 并登录即可添加</span></Grow><a href={APP_DOWNLOAD}>下载</a></Row>}
+        {showDevices && !pro.full("maxDevices", data.devices.length) && <Row className={s.subRow}><Grow><span className={ui.tiny}>在别的设备装护肝宝，用这个账号登录</span></Grow><DownloadLinks /></Row>}
       </Card>
       {changing && <ChangePassword account={account} done={(next) => { setAccount(next); setChanging(false); toast("密码已更新", { tone: "ok" }); }} close={() => setChanging(false)} />}
       {offer && <MergeCard token={offer.token} offer={offer} settled={(merged) => { setOffer(null); setBinding(false); if (merged) location.reload(); }} />}
