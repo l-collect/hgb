@@ -34,6 +34,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: windows-exe-${{ inputs.ref }}
@@ -90,8 +91,16 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  release:
+  # On a clean Windows machine: installed over the last release, and uninstalled. No release without it.
+  check:
     needs: exe
+    uses: ./.github/workflows/windows-install-check.yml
+    with:
+      version: ${{ inputs.version }}
+      stage: candidate
+
+  release:
+    needs: [exe, check]
     if: ${{ inputs.release }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -117,8 +126,16 @@ jobs:
             echo "$tag 已经存在，不覆盖；要重发请换一个版本号"; exit 1
           fi
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "护肝宝 Windows $VERSION" --latest=false \
-            --notes "Windows 安装包（模拟器不再需要 MaaFramework）。下载 $name 双击安装；已装的护肝宝会在设置里提示更新。从 0.1.0/0.1.1 升级前先备份 %LOCALAPPDATA%\\Hgb。源码版本：$REF" \
+            --notes "Windows 安装包（模拟器不再需要 MaaFramework）。下载 $name 双击安装；已装的护肝宝会在设置里提示更新；自己覆盖安装要先退出护肝宝。从 0.1.0～0.1.2 升级前先备份 %LOCALAPPDATA%\\Hgb。源码版本：$REF" \
             "dist/$name" "dist/$name.sha256"
+
+  # The last release updates itself to this one, through the real release list.
+  published:
+    needs: release
+    uses: ./.github/workflows/windows-install-check.yml
+    with:
+      version: ${{ inputs.version }}
+      stage: published
 
   dmg:
     runs-on: macos-latest
