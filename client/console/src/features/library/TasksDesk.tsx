@@ -13,7 +13,7 @@ import { SettingsForm, summarizeWebTaskConfig, TaskStepsList, resolveTaskDefault
 import { Note, useRunNow, useSwitchLocked } from "../jobs/runs";
 import { ProLimitButton, ProLockButton, ProLockRow } from "../../components/Pro";
 import { favKey, RunNeeds, StarButton, taskState, useFavorites } from "./LibraryPage";
-import { InstallAppCard } from "../onboarding/Onboarding";
+import { StartGuide } from "../onboarding/StartGuide";
 import d from "../../shell/Desk.module.css";
 import { DevTaskMenu } from "./DevActions";
 import s from "./Library.module.css";
@@ -47,7 +47,8 @@ export function TasksDesk({ gameId, taskId }: { gameId?: string; taskId?: string
     return (
       <>
         <PageHeader title="任务" />
-        {data.devices.length === 0 ? <InstallAppCard /> : <Card><Empty>连上设备后同步任务</Empty></Card>}
+        <StartGuide until="run" />
+        {data.accounts.length > 0 && <Card><Empty>连上设备后同步任务</Empty></Card>}
       </>
     );
   }
@@ -69,7 +70,8 @@ export function TasksDesk({ gameId, taskId }: { gameId?: string; taskId?: string
     <>
       <PageHeader title="任务" />
       {data.games.length > 1 && <Segments label="游戏" value={game.id} onChange={(id) => leave(() => { setChosenGame(id); run.clear(); navigate(paths.tasks, { force: true }); })} items={data.games.map((item) => [item.id, item.name])} />}
-      {data.devices.length === 0 ? <InstallAppCard /> : <RunningHero gameId={game.id} />}
+      <StartGuide until="run" />
+      <RunningHero gameId={game.id} />
       <div className={join(d.cols, d.cols3)}>
         <TaskList game={game} current={task?.taskId} account={account} notes={run.notes} busy={run.busy} onRun={runTask} locked={switchLocked}
           blocked={!account || data.devices.length === 0} />
@@ -116,7 +118,7 @@ function TaskList({ game, current, account, notes, busy, onRun, locked, blocked 
     <nav className={d.side} aria-label="任务">
       <SegmentTabs label="筛选" value={view} onChange={setView} items={[["all", `全部 ${game.tasks.length}`], ["fav", `★ 常用 ${starred.length}`]]} />
       <input type="search" className={d.search} placeholder="搜索任务" aria-label="搜索任务" value={query} onChange={(e) => setQuery(e.target.value)} />
-      {!account && <RunNeeds />}
+      {!account && data.accounts.length > 0 && <RunNeeds />}
       {groups.size === 0 && <Card><Empty>{needle ? "没有匹配的任务" : view === "fav" ? "还没有常用，点 ★" : "没有任务"}</Empty></Card>}
       {[...groups.entries()].map(([label, tasks]) => (
         <Card key={label} flush as="section" aria-label={label}>

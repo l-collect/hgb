@@ -26,7 +26,7 @@ function githubNext(): string | null {
 
 /** Sign-in, sign-up and password reset by email, or GitHub. [signedIn] opens the console. */
 export function AuthPage({ signedIn, notice: initialNotice }: { signedIn: () => void; notice?: string }) {
-  const [tab, setTab] = useState<Tab>("password");
+  const [tab, setTab] = useState<Tab>(() => new URLSearchParams(location.search).get("tab") === "register" ? "register" : "password");
   const [step, setStep] = useState<Step>({ kind: "start" });
   const [notice, setNotice] = useState(initialNotice ?? "");
   // Read once, then dropped from the address, so signing out later does not show it again.

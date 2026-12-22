@@ -41,7 +41,7 @@ function DeviceDetail({ device }: { device: Device }) {
       </header>
       <RootLine device={device} className={s.under} />
       <BreakerBanner device={device} />
-      {device.apps.length === 0 ? <Card><Empty>{device.online ? "这台设备上还没有护肝宝支持的游戏。" : "设备离线，上线后会显示它的应用。"}</Empty></Card> : (
+      {device.apps.length === 0 ? <Card><Empty>{!device.online ? "设备离线，上线后显示它的游戏" : device.platform.toLowerCase() === "windows" ? "还没加模拟器，在这台电脑的护肝宝里点「设备 › 添加」" : "没找到支持的游戏，装好后会自动出现"}</Empty></Card> : (
         <>
           {gameIds.length > 1 && <Segments role="radiogroup" label="游戏" value={gameId} onChange={setChosen}
             items={gameIds.map((id) => [id, `${gameName(id)} · ${device.apps.filter((app) => app.gameId === id).length} 个应用`])} />}
@@ -115,7 +115,7 @@ function RunNow({ device, apps, accounts }: { device: Device; apps: App[]; accou
   return (
     <Card as="section" flush aria-labelledby="run-now" className={s.half}>
       <CardTitle id="run-now">立即运行</CardTitle>
-      {accounts.length === 0 ? <Muted className={s.cardNote}>先添加账号</Muted> : (
+      {accounts.length === 0 ? <Muted className={s.cardNote}><Link to={paths.accounts}>先添加账号 ›</Link></Muted> : (
         <>
           <Row>
             <Field inline label="应用">
