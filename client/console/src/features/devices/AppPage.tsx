@@ -139,7 +139,7 @@ function RunTab({ device, app }: { device: Device; app: App }) {
             {all.length > 8 && <input type="search" className={s.taskSearch} placeholder={`搜索 ${all.length} 个任务`} aria-label="搜索任务" value={query} onChange={(e) => setQuery(e.target.value)} />}
           </div>
         )}
-        {accounts.length === 0 ? <Muted className={s.cardNote}>先添加账号</Muted> : (
+        {accounts.length === 0 ? <Muted className={s.cardNote}><Link to={paths.accounts}>先添加账号 ›</Link></Muted> : (
           <>
             {switchLocked && <ProLockRow compact name="自动切号" label={`切到${pickName}跑`} />}
             {note && <Muted className={s.cardNote}>{note}</Muted>}

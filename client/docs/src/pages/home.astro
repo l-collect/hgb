@@ -7,17 +7,17 @@ import "../styles/tokens.css";
 import { apiUrl, repoUrl, siteUrl } from "../instance.mjs";
 
 const title = "护肝宝 · 日常交给它，你去睡觉";
-const description = "护肝宝在你的安卓手机上替你把游戏里每天重复的日常跑完：定时计划、多个游戏账号、多台设备、网页远程控制、每一步的运行记录和通知推送。不需要 Root，不问游戏密码。";
+const description = "护肝宝在安卓手机或 Windows 电脑的模拟器上，替你把游戏里每天重复的日常跑完：定时计划、多个游戏账号、多台设备、网页远程控制、运行记录和通知推送。不问游戏密码。";
 const canonical = `${siteUrl}/`;
 
 const steps = [
-  ["装上护肝宝并登录", "在安卓手机上安装并登录。设备会自动出现在网页控制台。"],
-  ["选账号、选任务、定时间", "在网页或 App 里给每个游戏账号选好任务和设置，再设一个每天几点开始的计划。"],
-  ["到点自动跑，跑完告诉你", "护肝宝按计划开始，需要时先切到对应账号。结果推到钉钉、企业微信、Bark、邮箱或手机通知。"],
+  ["装上护肝宝并登录", "装在 Windows 电脑或安卓手机上，登录后自动出现在网页控制台。"],
+  ["加上账号，试跑一次", "给游戏账号起个名字，点一下就跑第一个任务。没跑完会写出原因。"],
+  ["开一个计划，到点自动跑", "早间日常、傍晚逢魔都配好了，打开开关就行。结果推到钉钉、企业微信、Bark、邮箱或手机通知。"],
 ];
 const features = [
   ["定时计划", "按星期和时间自动开始；过了最晚开始时间就不硬跑，并记下原因。", "M12 7v5l3 3M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"],
-  ["多个游戏账号", "主号、小号各有自己的设置和计划；跑之前核对游戏里登录的账号，自动切号正在调试。", "M16 11a4 4 0 1 0-8 0M4 20a8 8 0 0 1 16 0M18 4l2 2-2 2"],
+  ["多个游戏账号", "主号、小号各有自己的设置和计划；有 Root 的手机还能自动切号。", "M16 11a4 4 0 1 0-8 0M4 20a8 8 0 0 1 16 0M18 4l2 2-2 2"],
   ["多台设备一起用", "每台设备上的游戏都是执行者；服务端按账号把任务分给登录着它、或空闲能切号的那一个。", "M3 5h12v9H3zM17 8h4v11h-4zM7 18h4"],
   ["人不在也能管", "在网页上暂停、停止、立即运行，看到每台设备正在做什么。", "M4 5h16v11H4zM9 20h6M12 16v4"],
   ["每一步都有记录", "每次运行按步骤记下来：在哪停住、为什么停住，一看就知道。", "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"],
@@ -30,10 +30,10 @@ const trust = [
   ["每一步看得见", "运行记录按步骤列出点了哪里、用了多久，在哪停下、为什么停下。"],
 ];
 const faq = [
-  ["需要 Root 吗？", "不需要。护肝宝用系统的无障碍和截图能力操作游戏界面。"],
+  ["需要 Root 吗？", "跑任务不需要。安卓手机上自动认出账号、自动切号才要 Root；Windows 版不用。"],
   ["会保存我的游戏密码吗？", "不会。护肝宝只记下账号是谁（编号和游戏昵称），切号时从游戏记住的账号里选。"],
-  ["支持哪些游戏？", "第一个支持的是阴阳师，任务正在调试。护肝宝在 GitHub 开源，以后会开放给开发者在 App 里做步骤、调试、上传，给新游戏做任务。"],
-  ["电脑能用吗？", "Windows 版在计划中，会支持游戏多开；现在可以先用网页控制台管理手机上的任务。"],
+  ["支持哪些游戏？", "现在支持阴阳师。任务脚本在 GitHub 开源，可以照着给新游戏做任务。"],
+  ["电脑能用吗？", "能。Windows 版控制 MuMu 模拟器里的游戏，可以多开。"],
 ];
 ---
 <!doctype html>
@@ -88,14 +88,14 @@ const faq = [
   <main id="main">
     <section class="hero wrap" aria-labelledby="hero">
       <div class="heroText">
-        <span class="tag">安卓 · 网页控制台 · Windows 计划中</span>
+        <span class="tag">安卓 · Windows · 网页控制台</span>
         <h1 id="hero">日常交给护肝宝，<br />你去睡觉。</h1>
-        <p class="lead">护肝宝在你的手机上，替你把游戏里每天重复的日常跑完。到点自动开始，换账号、排队、跑完通知你，人不在也能在网页上看到每一步。</p>
+        <p class="lead">护肝宝在你的手机或电脑模拟器上，替你把游戏里每天重复的日常跑完。到点自动开始，换账号、排队、跑完通知你，人不在也能在网页上看到每一步。</p>
         <div class="actions">
           <a class="cta primary" href="#download"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>获取护肝宝</a>
           <a class="cta ghost" href="/docs/start/quick-start/">看看怎么用</a>
         </div>
-        <p class="note">不需要 Root · 不问游戏密码 · 每一步都有记录</p>
+        <p class="note">跑任务不用 Root · 不问游戏密码 · 每一步都有记录</p>
       </div>
       <div class="art" role="img" aria-label="示意：网页控制台显示两台设备正在运行，手机游戏上方有护肝宝的悬浮球和一条钉钉通知">
         <div class="console">
@@ -152,8 +152,8 @@ const faq = [
       <h2 id="gamesh">支持的游戏</h2>
       <div class="grid two">
         <article class="card feature">
-          <div class="row"><h3>阴阳师</h3><span class="pill run">调试中</span></div>
-          <p class="muted">日常巡游、花合战领取、喂猫喂狗、每日礼包等，正在真机上调试；识别账号和自动切号也在调试。</p>
+          <div class="row"><h3>阴阳师</h3></div>
+          <p class="muted">日常琐事、寄养、悬赏封印、结界突破、逢魔、斗技、御魂等 40 多个任务。</p>
           <a href="/docs/games/onmyoji/">任务列表 →</a>
         </article>
         <article class="card feature dashed">
@@ -166,11 +166,11 @@ const faq = [
 
     <section id="download" class="band soft" aria-labelledby="dl">
       <div class="wrap download">
-        <div><h2 id="dl">现在开始</h2><p class="muted">下载安卓版，用邮箱登录，设备会自动出现在控制台里。</p></div>
+        <div><h2 id="dl">现在开始</h2><p class="muted">先注册，再把护肝宝装到跑游戏的电脑或手机上，用同一个账号登录。</p></div>
         <div class="downloads">
-          <a class="card dl" href={`${repoUrl}/releases/latest`}><span><b>安卓版</b><span class="muted">APK · Android 11 及以上</span></span><span class="go">下载最新版</span></a>
-          <div class="card dl off"><span><b>Windows 版</b><span class="muted">计划中 · 将支持游戏多开</span></span><span class="go muted">敬请期待</span></div>
-          <a class="card dl" href="/login" data-console><span><b>网页控制台</b><span class="muted">不用安装，管理所有设备</span></span><span class="go" data-console-label data-in="打开">登录</span></a>
+          <a class="card dl" href="/login?tab=register" data-console><span><b>网页控制台</b><span class="muted">管理设备、账号和计划</span></span><span class="go" data-console-label data-in="打开">注册</span></a>
+          <a class="card dl" href={`${repoUrl}/releases`} data-download=".exe"><span><b>Windows 版</b><span class="muted">配 MuMu 模拟器，可多开<span data-version></span></span></span><span class="go">下载</span></a>
+          <a class="card dl" href={`${repoUrl}/releases/latest`} data-download=".apk"><span><b>安卓版</b><span class="muted">安卓 11 以上<span data-version></span></span></span><span class="go">下载</span></a>
         </div>
       </div>
     </section>
@@ -193,7 +193,7 @@ const faq = [
     console links go to 任务; an admin (GET /api/admin/me answers 200) also gets 后台管理. Anything else leaves the page
     as it is.
   -->
-  <script is:inline define:vars={{ apiUrl }}>
+  <script is:inline define:vars={{ apiUrl, repoUrl }}>
     const ask = (path, init) => fetch(apiUrl + path, { credentials: "include", headers: { "X-YYS-Request": "1" }, ...init });
     const box = document.getElementById("account");
     const button = box.querySelector("button");
@@ -207,6 +207,17 @@ const faq = [
       ask("/api/auth/logout", { method: "POST", headers: { "X-YYS-Request": "1", "Content-Type": "application/json" }, body: "{}" })
         .catch(() => {}).finally(() => location.reload());
     });
+    // The newest file of each kind straight from GitHub; without an answer the links stay on its releases page.
+    fetch("https://api.github.com/repos/" + repoUrl.replace("https://github.com/", "") + "/releases?per_page=50").then((reply) => (reply.ok ? reply.json() : [])).then((releases) => {
+      const shown = releases.filter((r) => !r.draft && !r.prerelease).sort((a, b) => b.published_at.localeCompare(a.published_at));
+      for (const link of document.querySelectorAll("[data-download]")) {
+        const file = shown.flatMap((r) => r.assets).find((a) => a.name.endsWith(link.dataset.download));
+        if (!file) continue;
+        link.href = file.browser_download_url;
+        const version = file.name.match(/\d+\.\d+\.\d+/);
+        if (version) link.querySelector("[data-version]").textContent = " · " + version[0];
+      }
+    }).catch(() => {});
     ask("/api/me").then((reply) => (reply.ok ? reply.json() : null)).then((account) => {
       if (!account) return;
       box.querySelector("[data-who]").textContent = account.email || account.githubLogin || "我的账号";
@@ -336,7 +347,6 @@ const faq = [
     .dl .muted { font-size: 14px; }
     .dl:hover { color: var(--color-ink); box-shadow: var(--shadow-md); }
     .go { font-weight: 600; color: var(--color-primary); }
-    .dl.off .go { color: var(--color-muted); }
     details { padding: 4px 20px; }
     summary { min-height: 48px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
     details p { padding-bottom: 16px; }

@@ -141,8 +141,6 @@
 .warnCell { color: var(--color-warn); font-weight: 600; }
 .tableEnd { display: flex; justify-content: flex-end; padding: 10px var(--space-4); border-top: 1px solid var(--color-line); }
 /* No account yet: how accounts come in, and reading a rooted phone's login as the second way. */
-.emptyHow { padding: 24px 16px; text-align: center; display: grid; gap: 10px; justify-items: center; }
-.emptyAlt { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 /* 定时计划's head: 「3 个启用」, the count at the limit, and 新建. */
 .planCounts { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; }
 /* 「＋ · Pro」 at the end of the chips, shaped like them. */

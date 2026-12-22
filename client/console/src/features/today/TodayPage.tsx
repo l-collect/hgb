@@ -6,7 +6,7 @@ import { Link, paths } from "../../router";
 import { useConsole } from "../../state/context";
 import { useCurrentAccountId } from "../../state/currentAccount";
 import { useWide } from "../../shell/useWidth";
-import { InstallAppCard } from "../onboarding/Onboarding";
+import { StartGuide } from "../onboarding/StartGuide";
 import { deviceStatus, NoticeButton } from "../devices/DevicesPage";
 import { RunsDesk } from "../devices/RunsDesk";
 import { SuccessRate } from "../devices/SuccessRate";
@@ -87,14 +87,14 @@ export function TodayPage() {
     later.state === "COMPLETED" && later.accountId === job.accountId && later.taskId === job.taskId && later.createdAt >= job.createdAt)).length;
   const nameOf = (id: string) => data.accounts.find((item) => item.id === id)?.name ?? "";
 
-  // Nothing set up yet: only the steps to get going, not a page of empty cards.
-  if (data.devices.length === 0 && data.jobs.length === 0) {
-    return <><PageHeader title="今天" /><InstallAppCard /></>;
+  // Nothing has run and nothing is planned: only the steps to get going, not a page of empty cards.
+  if (data.jobs.length === 0 && data.plans.length === 0) {
+    return <><PageHeader title="今天" /><StartGuide /></>;
   }
   return (
     <>
       <PageHeader title="今天" aside={wide ? <NoticeButton /> : undefined} />
-      {data.devices.length === 0 && <InstallAppCard />}
+      <StartGuide />
 
       <section aria-labelledby="todo" className={s.todo} data-clear={todo === 0 ? "true" : undefined}>
         <div className={s.todoHead}>

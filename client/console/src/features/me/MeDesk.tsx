@@ -11,7 +11,7 @@ import { applyAppearance, readAppearance, type Appearance } from "../../theme/ap
 import { JumpList } from "../accounts/Settings";
 import { BindEmail, ChangePassword, DeleteAccount, MergeCard } from "./AccountActions";
 import { GithubUnlink, QuotaLine, TierPill, TimeZone, useMeActions, useNoticeLine, useRedeemAsked } from "./MePage";
-import { APP_DOWNLOAD } from "../onboarding/Onboarding";
+import { DownloadLinks } from "../onboarding/downloads";
 import { AiSettingsRows } from "./AiSettings";
 import s from "./MeDesk.module.css";
 import { toast } from "../../components/Toast";
@@ -117,7 +117,7 @@ export function MeDesk() {
             ))}
             {devicesFull
               ? <Row><Grow><span className={ui.tiny}>已达上限</span></Grow><ProLimitButton small text="添加" what="设备" /></Row>
-              : <Row><Grow><span className={ui.tiny}>在别的设备装 App 并登录即可添加</span></Grow><a href={APP_DOWNLOAD}>下载</a></Row>}
+              : <Row><Grow><span className={ui.tiny}>在别的设备装护肝宝，用这个账号登录</span></Grow><DownloadLinks /></Row>}
           </Card>
         </section>
 

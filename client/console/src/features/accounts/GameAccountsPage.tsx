@@ -12,8 +12,9 @@ import { useConsole } from "../../state/context";
 import { setCurrentAccount, useCurrentAccountId } from "../../state/currentAccount";
 import { SidePane } from "../../components/Drawer";
 import { goPro, ProCount, ProLimitButton, ProLockRow, usePro } from "../../components/Pro";
-import { InstallAppCard } from "../onboarding/Onboarding";
-import { RootBanner, rootDocs } from "../devices/root";
+import { StartGuide } from "../onboarding/StartGuide";
+import { RootBanner } from "../devices/root";
+import { AddByHand } from "./AddByHand";
 import { useWide } from "../../shell/useWidth";
 import { PlanList } from "./Plans";
 import { PlanTable } from "./PlansDesk";
@@ -23,6 +24,9 @@ import s from "./Accounts.module.css";
 export function onlineGameDevices(devices: Device[], gameId: string, requireApp = false): Device[] {
   return devices.filter((d) => d.online && (d.apps.some((a) => a.gameId === gameId) || (!requireApp && d.apps.length === 0)));
 }
+
+/** Whether 护肝宝 on [device] can read who is signed in to the game: the Windows program cannot, a phone only with Root (one that does not tell may). */
+export const readsLogin = (device: Device) => device.platform.toLowerCase() !== "windows" && (!device.root || device.root.state === "ready");
 
 /**
  * A text button that does [run] on the one device there is, or, with several, opens them to pick from (the button keeps
@@ -70,7 +74,7 @@ export function ReportDeviceLoginAction({ gameId, label = "读取登录", primar
 }) {
   const { data } = useConsole();
   const pro = usePro();
-  const candidates = onlineGameDevices(data.devices, gameId, false);
+  const candidates = onlineGameDevices(data.devices, gameId, false).filter(readsLogin);
   const [state, setState] = useState<LoginState | null>(null);
   const stop = useRef<() => void>(() => {});
   useEffect(() => () => stop.current(), []);
@@ -185,7 +189,7 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
   const accountCount = pro.count("maxGameAccounts", data.accounts.length);
   // Onmyoji accounts are made by reading a phone's login, so there is no 添加 to lock: the chips end with 「＋ · Pro」.
   const moreAccounts = isOnmyoji && accountsFull && <ProLimitButton small text="＋ 更多账号" what="游戏账号" className={s.chipLimit} />;
-  const noDevice = data.devices.length === 0;
+  const byHand = isOnmyoji && data.devices.some((device) => !readsLogin(device));
   const path = usePath();
   // 电脑上打开一个计划：左边是这个账号的计划列表（只留时间、名字、开关），右边是编辑器，并排。
   const editing = wide && drawer && routed ? routed : null;
@@ -198,7 +202,10 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
           {accounts.length > 0 && <Button small onClick={() => setManaging(!managing)}>{managing ? "回到计划" : "管理账号"}</Button>}
           {isOnmyoji
             // The empty state says how accounts come in; with some, reading the phone's login is a second way.
-            ? accounts.length > 0 && <ReportDeviceLoginAction gameId={gameId || "onmyoji"} label="读取设备登录" small />
+            ? accounts.length > 0 && <>
+                {data.devices.some(readsLogin) && <ReportDeviceLoginAction gameId={gameId || "onmyoji"} label="读取设备登录" small />}
+                {byHand && !accountsFull && <Button small aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "收起" : "＋ 添加账号"}</Button>}
+              </>
             : accountsFull && !adding ? <ProLimitButton small text="添加账号" what="游戏账号" />
             : <Button small variant="primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "收起" : "＋ 添加账号"}</Button>}
         </span>
@@ -207,36 +214,15 @@ export function GameAccountsPage({ accountId, drawer }: { accountId?: string; dr
       {/* Root per device is on 设备与战报; here only what keeps accounts from coming in, when it does. */}
       {isOnmyoji && <RootBanner devices={data.devices} />}
       {!isOnmyoji && adding && <AddAccount games={data.games} gameId={gameId} done={() => setAdding(false)} />}
-      {noDevice && <InstallAppCard nextPlanGame={gameId} />}
-      {data.games.length === 0 ? !noDevice && <Card><Empty>先连一台设备</Empty></Card> : (
+      {isOnmyoji && adding && accounts.length > 0 && <Card as="section" aria-label="添加账号"><AddByHand gameId={gameId || "onmyoji"} done={() => setAdding(false)} /></Card>}
+      <StartGuide until="run" />
+      {data.games.length === 0 ? null : (
         <>
           {data.games.length > 1 && <Segments label="游戏" value={gameId} onChange={(id) => leave(() => { setChosen(id); if (accountId) navigate(paths.accounts, { force: true }); })}
             items={data.games.map((g) => [g.id, g.name])} />}
           {accounts.length === 0 ? (
-            <Card>
-              {isOnmyoji ? (
-                <div className={s.emptyHow}>
-                  <b>还没有阴阳师账号</b>
-                  {(() => {
-                    // As the App says it: some phone has Root → the account comes in on its own; only ones without → Root first; none reporting → as before.
-                    const reported = data.devices.filter((device) => device.root);
-                    if (reported.some((device) => device.root?.state === "ready")) return (
-                      <>
-                        <Muted>打开游戏登录就会自动出现</Muted>
-                        <span className={s.emptyAlt}><ReportDeviceLoginAction gameId={gameId} label="读取设备登录" link /></span>
-                      </>
-                    );
-                    if (reported.length) return (
-                      <>
-                        <Muted>需要 Root 才能自动识别角色</Muted>
-                        <span className={s.emptyAlt}><a className={ui.link} href={rootDocs()}>怎么开 Root ›</a></span>
-                      </>
-                    );
-                    return <Muted>在手机护肝宝里进游戏，会自动识别角色</Muted>;
-                  })()}
-                </div>
-              ) : <Empty>还没有账号</Empty>}
-            </Card>
+            // With no account at all 上手 above adds the first one.
+            data.accounts.length > 0 && <Card>{isOnmyoji ? <AddByHand gameId={gameId} /> : <Empty>还没有账号</Empty>}</Card>
           ) : managing ? (
             <Card flush>
               <div className={s.tableBox}>
