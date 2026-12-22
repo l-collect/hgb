@@ -1,0 +1,55 @@
+name: Windows 安装检查
+on:
+  push:
+    branches: [feat/project-thread-wrkpul]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fresh:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: probe
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          . ./scripts/windows-desk.ps1
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          gh release download win-v0.1.5 -R l-collect/hgb -p '*.exe' -D pkg
+          $p = Start-Process pkg/hgb-win-0.1.5.exe -PassThru
+          foreach ($i in 1..12) { Start-Sleep 4; Shot "install-$i"; if ($p.HasExited) { break } }
+          Look "after install exit=$($p.ExitCode)"
+          Start-Process "$Install\Hgb.exe"; Place-Hgb; Shot 'started'; Look 'started'
+          Start-Sleep 30; Shot 'later'
+          foreach ($y in 100,150,200,250,300,350,400,450,500,550) { Click 90 $y; Shot "side-$y" }
+          Look 'end'; Get-Content "$Data\log.txt" -Encoding utf8 -ErrorAction Continue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-fresh, path: "${{ runner.temp }}/shots", retention-days: 3 }
+  old:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { include: [ { v: 0.1.1, run: 50438708168 }, { v: 0.1.2, run: 50714375538 }, { v: 0.1.4, run: 50722277019 } ] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "hgb-windows-${{ matrix.v }}", path: old, run-id: "${{ matrix.run }}", github-token: "${{ github.token }}" }
+      - name: probe
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          . ./scripts/windows-desk.ps1
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          gh release download win-v0.1.5 -R l-collect/hgb -p '*.exe' -D pkg
+          Start-Process (Get-ChildItem old/*.exe).FullName -Wait; Look 'old installed'
+          Start-Process "$Install\Hgb.exe"; Place-Hgb; Start-Sleep 30; Shot 'old-started'; Look 'old started'
+          Say '旧版开着时直接装 0.1.5'
+          $p = Start-Process pkg/hgb-win-0.1.5.exe -PassThru
+          foreach ($i in 1..15) { Start-Sleep 4; Shot "upgrade-$i"; if ($p.HasExited) { break } }
+          Look "upgraded while running exit=$($p.ExitCode)"
+          Start-Process "$Install\Hgb.exe"; Place-Hgb; Shot 'new-started'; Look 'new started'; Get-Content "$Data\log.txt" -Encoding utf8 -ErrorAction Continue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-old-${{ matrix.v }}", path: "${{ runner.temp }}/shots", retention-days: 3 }
