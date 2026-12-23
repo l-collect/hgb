@@ -32,6 +32,8 @@ export const clock = (value: number) => new Date(value).toLocaleTimeString("zh-C
 
 export const WEEK = ["一", "二", "三", "四", "五", "六", "日"];
 export const clockText = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+/** When a plan's time window ends, [length] minutes after [start]: 11:00, or 次日 01:00. */
+export const windowEnd = (start: number, length: number) => `${start + length >= 1440 ? "次日 " : ""}${clockText((start + length) % 1440)}`;
 export function planRule(plan: Pick<Plan, "days" | "minuteOfDay" | "jitterMinutes">): string {
   const days = plan.days.length === 7 ? "每天" : `每周${plan.days.map((day) => WEEK[day - 1]).join("、")}`;
   const jitter = plan.jitterMinutes && plan.jitterMinutes > 0 ? ` · ±${plan.jitterMinutes}分` : "";

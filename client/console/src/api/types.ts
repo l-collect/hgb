@@ -66,6 +66,8 @@ export interface Job {
   check?: number | null;
   /** Why it did not go well, by what helps (older servers: absent). */
   cause?: JobCause | null;
+  /** Its task's priority in the plan: -1 goes first, 1 only when nothing else is lined up. */
+  priority?: number;
 }
 export interface JobEvent { at: number; kind: string; step: string; stepName: string; action: string; detail: string; elapsedMs: number }
 export interface InterruptionChoice { id: string; name: string }
@@ -141,7 +143,11 @@ export interface Plan {
   followsPreset?: boolean;
   /** The preset it was copied from; null or absent for one made by hand. */
   presetId?: string | null;
+  /** By task id, only those not normal (older servers: absent). */
+  taskPriorities?: Record<string, TaskPriority>;
 }
+/** first: before every task not marked so; spare: only when nothing else is lined up for the device, dropped quietly when the plan's time is over. */
+export type TaskPriority = "first" | "normal" | "spare";
 export type CoopMode = "account" | "none" | "custom";
 export type PlanRunState = "UNKNOWN" | "ACTIVE" | "COMPLETED" | "PARTIAL_FAILED" | "FAILED" | "CANCELLED" | "SKIPPED";
 export interface PlanLastRun { at: number; state: PlanRunState; detail: string; jobIds: string[] }
@@ -157,7 +163,7 @@ export interface LoginReportEvent {
 export interface PlanSave {
   name: string; days: number[]; minuteOfDay: number; tasks: CloudTask[]; deviceIds: string[]; latestStartMinutes: number; enabled: boolean; revision: number;
   jitterMinutes?: number; coopPartnerIds?: string[]; coopMode?: CoopMode;
-  taskConfigs?: Record<string, Record<string, unknown>>;
+  taskConfigs?: Record<string, Record<string, unknown>>; taskPriorities?: Record<string, TaskPriority>;
 }
 export type Widget = "SINGLE_CHOICE" | "MULTI_CHOICE" | "SWITCH" | "NUMBER" | "RANGE" | "TEXT" | "TIME" | "DATE" | string;
 export interface FieldOption { value: string; label: string }
