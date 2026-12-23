@@ -15,7 +15,7 @@ import s from "./Jobs.module.css";
 export function appJobs(jobs: Job[], deviceId: string, appKey: string): { current: Job | null; queued: Job[] } {
   const mine = jobs.filter((job) => job.deviceId === deviceId && job.appKey === appKey && ACTIVE.has(job.state));
   const current = mine.find((job) => job.state === "RUNNING") ?? mine.find((job) => job.state === "LEASED") ?? null;
-  return { current, queued: mine.filter((job) => job !== current).reverse() };
+  return { current, queued: mine.filter((job) => job !== current).reverse().sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0)) };
 }
 /** Where a job ran, as the list shows it: the device, and the app when the device has more than one. */
 export function jobPlace(job: Job, devices: Device[]): string {

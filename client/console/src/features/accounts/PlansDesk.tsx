@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { Game, GameAccount, Job, Plan, PlanDayRuns, PlanLastRun, PlanRunState } from "../../api/types";
 import { Button, Card, Empty, LiveSwitch, Pill, SegmentTabs, join, ui, Tag } from "../../components/ui";
-import { clockText, nextTime, shortTime, WEEK } from "../../format";
+import { clockText, nextTime, shortTime, WEEK, windowEnd } from "../../format";
 import { useConsole } from "../../state/context";
 import { Link, navigate, paths } from "../../router";
 import { ProLockButton, usePro } from "../../components/Pro";
@@ -57,7 +57,8 @@ function PlanRows({ account, entries, jobs, full, compact, selected }: { account
     const href = planHref(account, entry);
     return (
       <div key={entry.key} role="row" data-off={entry.plan?.enabled ? undefined : "true"} className={join(d.trow, d.clickable, cols, selected?.startsWith(href) && s.selected)} aria-current={selected?.startsWith(href) || undefined} onClick={() => navigate(href)}>
-        <b className={join(ui.num, s.time)} role="cell">{clockText(source.minuteOfDay)}</b>
+        <span className={s.when} role="cell"><b className={join(ui.num, s.time)}>{clockText(source.minuteOfDay)}</b>
+          <span className={join(ui.tiny, ui.num)}>到 {windowEnd(source.minuteOfDay, source.latestStartMinutes ?? 30)}</span></span>
         <span role="cell" className={s.name}>
           <span className={s.nameLine}><Link to={href} className={d.cellLink} onClick={(e) => e.stopPropagation()}>{source.name}</Link>{!entry.preset && <Tag>自建</Tag>}</span>
           <span className={join(ui.tiny, s.taskInName)}>{taskLine(entry) || "未选任务"}</span>

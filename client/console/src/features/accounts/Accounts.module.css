@@ -161,9 +161,10 @@
 .removeTask { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--color-muted); }
 .removeTask:hover { background: var(--color-sunken); color: var(--color-danger); }
 .removeTask { display: grid; place-items: center; }
-/* 鼠标：把手和移除平时收起，指到这一行或键盘聚焦时出现；手机：把手常显，移除靠右滑 */
+/* 鼠标：把手常显（不然不知道能拖），移除平时收起，指到这一行或键盘聚焦时出现；手机：把手常显，移除靠右滑 */
 @media (hover: hover) and (pointer: fine) {
-  .dragHandle, .removeTask { opacity: 0; transition: opacity .12s; }
+  .dragHandle { opacity: .6; transition: opacity .12s; }
+  .removeTask { opacity: 0; transition: opacity .12s; }
   .taskPanelHead:hover .dragHandle, .taskPanelHead:hover .removeTask, .taskPanelHead:focus-within .dragHandle, .taskPanelHead:focus-within .removeTask, .taskPanel[data-dragging] .dragHandle { opacity: 1; }
 }
 @media (pointer: coarse) { .removeTask { display: none; } }
@@ -173,7 +174,9 @@
 .taskPanelToggle:hover { background: var(--color-sunken); }
 .taskPanelChevron { flex: none; width: 16px; text-align: center; transition: transform .15s; color: var(--color-muted); }
 .taskPanel[data-open] .taskPanelChevron { transform: rotate(90deg); }
-.taskPanelName { font-weight: 600; white-space: nowrap; }
+.taskPanelName { font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.priority { flex: none; margin-right: 8px; }
+.window { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .taskPanelBody { display: grid; gap: 8px; justify-items: start; padding: 0 16px 14px 36px; }
 .taskPanelBody > * { justify-self: stretch; }
 .taskPanelBody > .configLink { justify-self: start; }

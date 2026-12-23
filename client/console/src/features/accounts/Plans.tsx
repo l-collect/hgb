@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { api, enc } from "../../api/client";
-import { settingVisible, type ConfigView, type CoopMode, type Device, type Game, type GameAccount, type GameTask, type Job, type Plan, type PlanSave, type PresetPlan, type TaskPreset } from "../../api/types";
-import { Breadcrumb, Button, Card, CardHead, Check, Empty, FootBar, join, LiveSwitch, Loading, PageHeader, Pill, Popover, Row, Stepper, ui, Tag } from "../../components/ui";
+import { settingVisible, type ConfigView, type CoopMode, type Device, type Game, type GameAccount, type GameTask, type Job, type Plan, type PlanSave, type PresetPlan, type TaskPreset, type TaskPriority } from "../../api/types";
+import { Breadcrumb, Button, Card, CardHead, Check, Empty, FootBar, join, LiveSwitch, Loading, PageHeader, Pill, Popover, Row, Stepper, TextSelect, ui, Tag } from "../../components/ui";
 import { ask } from "../../components/Confirm";
 import { TimePicker } from "../../components/TimePicker";
 import { ProCount, ProLimitButton, ProLockButton, ProLockRow, usePro } from "../../components/Pro";
 import { orToast, useAction } from "../../components/useAction";
 import { toast } from "../../components/Toast";
 import { runSubmitted } from "../jobs/runs";
-import { clockText, cycleText, jobStatus, nextTime, pageWords, PLAN_RUN_STATES, shortTime, WEEK, type Tone } from "../../format";
+import { clockText, cycleText, jobStatus, nextTime, pageWords, PLAN_RUN_STATES, shortTime, WEEK, windowEnd, type Tone } from "../../format";
 import { Link, navigate, paths, useLeaveGuard } from "../../router";
 import { useConsole } from "../../state/context";
 import { NotFound } from "../ConsolePage";
@@ -19,7 +19,7 @@ import s from "./Accounts.module.css";
 export const saveOf = (plan: Plan, change: Partial<PlanSave> = {}): PlanSave => ({
   name: plan.name, days: plan.days, minuteOfDay: plan.minuteOfDay, tasks: plan.tasks, deviceIds: plan.deviceIds,
   latestStartMinutes: plan.latestStartMinutes, enabled: plan.enabled, revision: plan.revision, jitterMinutes: plan.jitterMinutes ?? 0,
-  coopPartnerIds: plan.coopPartnerIds ?? [], taskConfigs: plan.taskConfigs ?? {}, ...(plan.coopMode ? { coopMode: plan.coopMode } : {}), ...change,
+  coopPartnerIds: plan.coopPartnerIds ?? [], taskConfigs: plan.taskConfigs ?? {}, ...(plan.coopMode ? { coopMode: plan.coopMode } : {}), taskPriorities: plan.taskPriorities ?? {}, ...change,
 });
 
 const presetSaveOf = (preset: PresetPlan, enabled = true): PlanSave => ({
@@ -116,6 +116,7 @@ export function PlanList({ account, game, plans, jobs = [], title = "定时计�
         <Link to={targetHref} className={s.planLink}>
           <span className={s.planTime}>
             <b className={ui.mono}>{clockText(source.minuteOfDay)}</b>
+            <span className={ui.tiny}>到 {windowEnd(source.minuteOfDay, source.latestStartMinutes ?? 30)}</span>
             <span className={ui.tiny}>{cycleLine(source.days, source.jitterMinutes)}</span>
           </span>
           <span className={s.planMain}>
@@ -208,23 +209,28 @@ type Configs = Record<string, Record<string, unknown>>;
 /** Everything the editor changes, kept as one value so it can be compared with what was loaded. */
 interface PlanForm {
   name: string; at: string; late: number | undefined; jitter: number | undefined; days: number[]; tasks: string[];
-  configs: Configs; where: string[]; partners: string[]; coop: CoopMode;
+  configs: Configs; where: string[]; partners: string[]; coop: CoopMode; priorities: Record<string, TaskPriority>;
 }
+const minutesOf = (at: string) => { const [hour, minute] = at.split(":").map(Number); return hour * 60 + minute; };
 const formOf = (plan: Plan | null, preset: PresetPlan | null): PlanForm => ({
   name: plan?.name ?? preset?.name ?? "",
   at: plan ? clockText(plan.minuteOfDay) : preset ? clockText(preset.minuteOfDay) : "08:00",
   late: plan?.latestStartMinutes ?? preset?.latestStartMinutes ?? 30,
-  jitter: plan?.jitterMinutes ?? preset?.jitterMinutes ?? 5,
+  jitter: plan?.jitterMinutes ?? preset?.jitterMinutes ?? 0,
   days: plan?.days ?? preset?.days ?? [1, 2, 3, 4, 5, 6, 7],
   tasks: (plan?.tasks ?? preset?.tasks ?? []).map((t) => t.taskId),
   configs: plan?.taskConfigs ?? preset?.taskConfigs ?? {},
+  priorities: plan?.taskPriorities ?? {},
   where: plan?.deviceIds ?? [],
   partners: plan?.coopPartnerIds ?? [],
   // An older server sends no mode: partners chosen are the plan's own, none means the account's.
   coop: plan?.coopMode ?? ((plan?.coopPartnerIds?.length ?? 0) > 0 ? "custom" : "account"),
 });
+/** The priorities worth saving: of the plan's tasks, those not normal, in one order. */
+const prioritiesOf = (form: PlanForm) => Object.fromEntries(Object.entries(form.priorities)
+  .filter(([tid, priority]) => priority !== "normal" && form.tasks.includes(tid)).sort(([a], [b]) => a.localeCompare(b)));
 const formKey = (form: PlanForm) => JSON.stringify({
-  ...form, days: [...form.days].sort(), where: [...form.where].sort(), partners: [...form.partners].sort(),
+  ...form, priorities: prioritiesOf(form), days: [...form.days].sort(), where: [...form.where].sort(), partners: [...form.partners].sort(),
   configs: Object.fromEntries(Object.entries(form.configs).filter(([tid, values]) => form.tasks.includes(tid) && Object.keys(values).length > 0).sort(([a], [b]) => a.localeCompare(b))),
 });
 const hasOwn = (values: Record<string, unknown> | undefined) => !!values && Object.keys(values).length > 0;
@@ -297,6 +303,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       jitterMinutes: Number(form.jitter ?? 0),
       coopMode: form.coop,
       coopPartnerIds: form.coop === "custom" ? peerAccounts.filter((a) => form.partners.includes(a.id)).map((a) => a.id).slice(0, 2) : [],
+      taskPriorities: prioritiesOf(form),
       // Our own last save may be newer than the plan pushed back so far.
       enabled, revision: Math.max(plan?.revision ?? 0, ours.current ?? 0),
       // Only what the plan changed; a task left out follows the account.
@@ -442,6 +449,15 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       ))}
     </div>
   );
+  // Moving the start keeps the window's length, as moving an event in a calendar does; an end at or before it is the next day's.
+  const start = minutesOf(form.at), late = form.late ?? 30;
+  const timeWindow = (
+    <span className={s.window}>
+      <TimePicker required label="开始" value={form.at} onChange={(at) => change({ at })} />
+      <span>到{start + late >= 1440 ? "次日" : ""}</span>
+      <TimePicker required label="最晚开始" value={clockText((start + late) % 1440)} onChange={(end) => change({ late: (minutesOf(end) - start + 1439) % 1440 + 1 })} />
+    </span>
+  );
   const tasksCard = (
     <Card flush as="section">
     <CardHead title="执行任务" aside={<span className={ui.tiny}>{form.tasks.length} 项{plan?.followsPreset ? " · 随预设更新" : ""}</span>} />
@@ -453,6 +469,7 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
       return (
         <PlanTaskPanel key={tid} account={account} task={task} own={form.configs[tid]} open={open} dragging={dragging === tid}
           toggle={() => setOpenPanels((now) => open ? now.filter((id) => id !== tid) : [...now, tid])}
+          priority={form.priorities[tid] ?? "normal"} setPriority={(priority) => setForm((now) => ({ ...now, priorities: { ...now.priorities, [tid]: priority } }))}
           setOwn={(own) => setOwn(tid, own)} steps={() => setStepsOf(tid)} remove={() => removeTask(idx)}
           handle={
             <button type="button" className={s.dragHandle} aria-label={`拖动排序：${task.name}（上下键移动，Delete 移除）`} title="拖动排序"
@@ -510,10 +527,9 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
           {lastLine}
           <DrawerGrid>
             <DrawerField label="名称"><input type="text" required maxLength={40} aria-label="名称" value={form.name} onChange={(e) => change({ name: e.target.value })} /></DrawerField>
-            <DrawerField label="时间"><TimePicker required label="时间" value={form.at} onChange={(at) => change({ at })} /></DrawerField>
+            <DrawerField label="时间段">{timeWindow}</DrawerField>
             <DrawerField label="浮动"><Stepper label="浮动" unit="分" min={0} max={60} value={form.jitter} onChange={(jitter) => change({ jitter })} /></DrawerField>
-            <DrawerField label="补跑窗口"><Stepper label="补跑窗口" unit="分" min={1} max={1440} step={5} value={form.late} onChange={(late) => change({ late })} /><span className={ui.tiny}>错过时间后，这么久内仍补跑</span></DrawerField>
-            <DrawerField label="周期" wide>{dayPicks}</DrawerField>
+            <DrawerField label="周期">{dayPicks}</DrawerField>
           </DrawerGrid>
           {tasksCard}
           {(data.devices.length > 0 || (peerAccounts.length > 0 && !coopLocked)) && (
@@ -555,15 +571,14 @@ function PlanEditor({ account, game, plan, preset, drawer, openTask }: { account
           <input type="text" required maxLength={40} aria-label="名称" value={form.name} onChange={(e) => change({ name: e.target.value })} className={s.inlineInput} />
         </Row>
         <Row>
-          <span style={{ flex: 1 }}>时间</span>
-          <TimePicker required label="时间" value={form.at} onChange={(at) => change({ at })} />
+          <span style={{ flex: 1 }}>时间段</span>
+          {timeWindow}
+        </Row>
+        <Row>
+          <span style={{ flex: 1 }}>浮动</span>
           <Stepper label="浮动" unit="分" min={0} max={60} value={form.jitter} onChange={(jitter) => change({ jitter })} />
         </Row>
         {dayPicks}
-        <Row>
-          <span style={{ flex: 1, display: "grid" }}>补跑窗口<span className={ui.tiny}>错过时间后，这么久内仍补跑</span></span>
-          <Stepper label="补跑窗口" unit="分" min={1} max={1440} step={5} value={form.late} onChange={(late) => change({ late })} />
-        </Row>
       </Card>
 
       {tasksCard}
@@ -620,8 +635,10 @@ function useAccountValues(account: GameAccount, detail: GameTask, load: boolean)
  * step list; open, it shows the settings. They start from the account's settings with the plan's own changes on top,
  * and only what differs from the account is kept as the plan's own. Nothing is saved here: 保存计划 does it.
  */
-function PlanTaskPanel({ account, task, own, open, dragging, toggle, setOwn, steps, remove, handle }: {
-  account: GameAccount; task: GameTask; own?: Record<string, unknown>; open: boolean; dragging: boolean; toggle: () => void;
+const PRIORITIES: [TaskPriority, string][] = [["first", "优先"], ["normal", "普通"], ["spare", "有空再做"]];
+function PlanTaskPanel({ account, task, own, open, dragging, priority, setPriority, toggle, setOwn, steps, remove, handle }: {
+  account: GameAccount; task: GameTask; own?: Record<string, unknown>; open: boolean; dragging: boolean;
+  priority: TaskPriority; setPriority: (priority: TaskPriority) => void; toggle: () => void;
   setOwn: (own: Record<string, unknown>) => void; steps: () => void; remove: () => void; handle: ReactNode;
 }) {
   const swipe = useSwipeRight(remove);
@@ -647,6 +664,7 @@ function PlanTaskPanel({ account, task, own, open, dragging, toggle, setOwn, ste
           {changed && <Tag>单独改</Tag>}
           {!open && changed && <span className={`${ui.tiny} ${s.ellipsis}`}>{ownText(task, own!)}</span>}
         </button>
+        <span className={s.priority}><TextSelect label={`${task.name}的优先级`} value={priority} options={PRIORITIES} onChange={setPriority} /></span>
         <button type="button" className={s.configLink} onClick={steps}>步骤 ›</button>
         <button type="button" className={s.removeTask} aria-label={`移除${task.name}`} title="移除（可撤销）" onClick={remove}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
