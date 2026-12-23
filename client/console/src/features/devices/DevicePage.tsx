@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { App, Device, GameAccount, Job } from "../../api/types";
 import { Breadcrumb, Card, CardTitle, Empty, Field, Grow, Muted, Pill, Row, Segments, TextSelect } from "../../components/ui";
-import { appStatus, clock, jobSource, platformName, waitNext, waitReason } from "../../format";
+import { appStatus, clock, isComputer, jobSource, platformName, waitNext, waitReason } from "../../format";
 import { Link, paths } from "../../router";
 import { useConsole } from "../../state/context";
 import { ProLockRow } from "../../components/Pro";
@@ -14,7 +14,7 @@ import { deviceStatus } from "./DevicesPage";
 import { RootLine } from "./root";
 import s from "./Devices.module.css";
 
-/** A phone goes straight to its first app; a device with several app instances (Windows) lists them first. */
+/** A phone goes straight to its first app; a device with several app instances (a computer) lists them first. */
 export function DevicePage({ id }: { id: string }) {
   const { data } = useConsole();
   const device = data.devices.find((item) => item.id === id);
@@ -41,7 +41,7 @@ function DeviceDetail({ device }: { device: Device }) {
       </header>
       <RootLine device={device} className={s.under} />
       <BreakerBanner device={device} />
-      {device.apps.length === 0 ? <Card><Empty>{!device.online ? "设备离线，上线后显示它的游戏" : device.platform.toLowerCase() === "windows" ? "还没加模拟器，在这台电脑的护肝宝里点「设备 › 添加」" : "没找到支持的游戏，装好后会自动出现"}</Empty></Card> : (
+      {device.apps.length === 0 ? <Card><Empty>{!device.online ? "设备离线，上线后显示它的游戏" : isComputer(device.platform) ? "还没加模拟器，在这台电脑的护肝宝里点「设备 › 添加」" : "没找到支持的游戏，装好后会自动出现"}</Empty></Card> : (
         <>
           {gameIds.length > 1 && <Segments role="radiogroup" label="游戏" value={gameId} onChange={setChosen}
             items={gameIds.map((id) => [id, `${gameName(id)} · ${device.apps.filter((app) => app.gameId === id).length} 个应用`])} />}

@@ -4,17 +4,18 @@ import { ui } from "../../components/ui";
 
 const REPO = import.meta.env.VITE_CODE_REPO;
 const PAGE = `https://github.com/${REPO}/releases`;
-export type Platform = "windows" | "android";
+export type Platform = "windows" | "macos" | "android";
 /** The file itself once GitHub has said which is the latest; until then (or when it does not answer) its releases page. */
 interface Download { href: string; version: string | null; mirror: string | null }
 export type Downloads = Record<Platform, Download>;
 
 const FALLBACK: Downloads = {
-  // The App's releases are GitHub's 「latest」; the Windows ones (tag win-v…) never are, so its page is the list.
+  // The App's releases are GitHub's 「latest」; the computers' (tags win-v… and mac-v…) never are, so their page is the list.
   windows: { href: PAGE, version: null, mirror: null },
+  macos: { href: PAGE, version: null, mirror: null },
   android: { href: `${PAGE}/latest`, version: null, mirror: null },
 };
-const SUFFIX: Record<Platform, string> = { windows: ".exe", android: ".apk" };
+const SUFFIX: Record<Platform, string> = { windows: ".exe", macos: ".dmg", android: ".apk" };
 
 interface Release { draft: boolean; prerelease: boolean; published_at: string; assets: { name: string; browser_download_url: string }[] }
 /** Newest first by date, so a later page of an older line never wins. */
@@ -37,7 +38,7 @@ function load(): Promise<Downloads> {
     ]);
     if (!reply.ok) throw new Error(`GitHub ${reply.status}`);
     const releases = await reply.json() as Release[];
-    return { windows: pick(releases, "windows", mirrors.github[0]), android: pick(releases, "android", mirrors.github[0]) };
+    return { windows: pick(releases, "windows", mirrors.github[0]), macos: pick(releases, "macos", mirrors.github[0]), android: pick(releases, "android", mirrors.github[0]) };
   })().catch((error) => { read = null; throw error; });
   return read;
 }
@@ -51,12 +52,13 @@ export function useDownloads(): Downloads {
   return downloads;
 }
 
-/** 我的 › 设备's 添加 line: both programs, one link each. */
+/** 我的 › 设备's 添加 line: every program, one link each. */
 export function DownloadLinks() {
   const downloads = useDownloads();
   return (
     <span style={{ display: "inline-flex", gap: 14, whiteSpace: "nowrap" }}>
       <a className={ui.link} href={downloads.windows.href}>Windows</a>
+      {downloads.macos.version && <a className={ui.link} href={downloads.macos.href}>Mac</a>}
       <a className={ui.link} href={downloads.android.href}>安卓</a>
     </span>
   );

@@ -48,7 +48,7 @@ export function AuthPage({ signedIn, notice: initialNotice }: { signedIn: () => 
         <a href="/" className={s.heroBrand} aria-label="回到护肝宝首页"><Mark size={36} /><span>护肝宝</span></a>
         <div className={s.heroText}>
           <h1>今晚的日常，<br />交给它值班。</h1>
-          <p>网页、Windows、安卓共用一个账号。</p>
+          <p>网页、电脑、安卓共用一个账号。</p>
         </div>
       </aside>
       <main className={s.main}>

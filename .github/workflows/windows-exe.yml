@@ -3,7 +3,8 @@
 # - jpackage 不能交叉打包，所以放在 Windows 机器上跑；公开库的 Actions 分钟不计费。
 # - 产物先作为本次运行的 Artifact（保留 14 天）。勾上 release（默认勾上）时，exe 另发到本公开库的 Release
 #   win-v<版本>（hgb-win-<版本>.exe + .sha256），Windows 程序从这里检查更新。不标为 latest：安卓 App 只看 latest，
-#   不能被 Windows 的发布顶掉。dmg 不发 Release。
+#   不能被 Windows 的发布顶掉。dmg 同样发到 mac-v<版本>（hgb-mac-<版本>.dmg），Mac 程序从那里检查更新。
+# - build 选只打哪一个：只发 Mac 时选 dmg，免得 exe 版本号撞上已有的。
 # - dmg：本库 Secrets 配齐 MACOS_CERT_P12_BASE64、MACOS_CERT_PASSWORD、MACOS_SIGN_IDENTITY、APPLE_ID、
 #   APPLE_APP_PASSWORD、APPLE_TEAM_ID 时用 Developer ID 签名并公证（要 Apple 开发者账号，现在没有）；否则用免费的
 #   ad-hoc 签名、不公证。第一次打开：在「应用程序」里右键 Hgb →「打开」，或到「系统设置 → 隐私与安全性」点「仍要打开」，
@@ -27,8 +28,13 @@ on:
         description: dmg 版本号，数字 x.y.z，第一位不能是 0（macOS 要求）
         type: string
         default: "1.0.0"
+      build:
+        description: 打哪个安装包
+        type: choice
+        options: [both, exe, dmg]
+        default: both
       release:
-        description: 把 exe 发到本库 Release win-v<版本>（Windows 程序检查更新用）
+        description: 发到本库 Release（exe 是 win-v<版本>，dmg 是 mac-v<版本>，程序检查更新用）
         type: boolean
         default: true
 
@@ -42,6 +48,7 @@ concurrency:
 
 jobs:
   exe:
+    if: ${{ inputs.build != 'dmg' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -138,6 +145,7 @@ jobs:
       stage: published
 
   dmg:
+    if: ${{ inputs.build != 'exe' }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -242,3 +250,57 @@ jobs:
           path: out/
           retention-days: 14
           if-no-files-found: error
+
+  # On a clean Mac: copied out of the dmg, opened, still running with its data in place. No release without it.
+  dmg-check:
+    needs: dmg
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hgb-macos-${{ inputs.mac_version }}
+          path: out
+      - name: Install from the dmg and open it
+        env:
+          VERSION: ${{ inputs.mac_version }}
+        run: |
+          set -euo pipefail
+          (cd out && shasum -a 256 -c SHA256SUMS)
+          at=$(mktemp -d); hdiutil attach "out/Hgb-$VERSION.dmg" -nobrowse -readonly -mountpoint "$at"
+          ditto "$at/Hgb.app" /Applications/Hgb.app; hdiutil detach "$at"
+          codesign --verify --deep --strict /Applications/Hgb.app
+          [ "$(defaults read /Applications/Hgb.app/Contents/Info CFBundleShortVersionString)" = "$VERSION" ]
+          open -a /Applications/Hgb.app; sleep 40
+          pgrep -fl /Applications/Hgb.app/Contents/MacOS/Hgb
+          ls -la ~/Hgb; cat ~/Hgb/log.txt || true
+          [ -f ~/Hgb/program.lock ]
+
+  dmg-release:
+    needs: [dmg, dmg-check]
+    if: ${{ inputs.release }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hgb-macos-${{ inputs.mac_version }}
+          path: out
+      - name: Publish to l-collect/hgb Releases (not marked latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.mac_version }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          tag="mac-v$VERSION"; name="hgb-mac-$VERSION.dmg"
+          mkdir dist; cp "out/Hgb-$VERSION.dmg" "dist/$name"
+          (cd dist && sha256sum "$name" > "$name.sha256" && cat "$name.sha256")
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "$tag 已经存在，不覆盖；要重发请换一个版本号"; exit 1
+          fi
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "护肝宝 macOS $VERSION" --latest=false \
+            --notes "Mac 安装包，只支持 Apple 芯片（M 系列）。打开 $name，把 Hgb 拖进「应用程序」。没有经过 Apple 公证：第一次打开被拦时，到「系统设置 → 隐私与安全性」点「仍要打开」。源码版本：$REF" \
+            "dist/$name" "dist/$name.sha256"

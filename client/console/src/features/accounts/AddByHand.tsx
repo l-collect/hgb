@@ -3,6 +3,7 @@ import { api, enc } from "../../api/client";
 import type { App, Device, GameAccount } from "../../api/types";
 import { Button, Field, Form, Message, TextSelect, ui } from "../../components/ui";
 import { useAction } from "../../components/useAction";
+import { isComputer } from "../../format";
 import { useConsole } from "../../state/context";
 import { setCurrentAccount } from "../../state/currentAccount";
 import s from "./AddByHand.module.css";
@@ -12,7 +13,7 @@ export interface Place { device: Device; app: App }
 export function placesOf(devices: Device[], gameId: string, free = false): Place[] {
   return devices.flatMap((device) => device.apps.filter((app) => app.gameId === gameId && !(free && app.accountId)).map((app) => ({ device, app })));
 }
-export const placeName = ({ device, app }: Place) => device.apps.length > 1 || device.platform.toLowerCase() === "windows" ? `${device.name} · ${app.name}` : device.name;
+export const placeName = ({ device, app }: Place) => device.apps.length > 1 || isComputer(device.platform) ? `${device.name} · ${app.name}` : device.name;
 
 /** Says [accountId] is the one signed in to [place]'s game: jobs for it go there without a switch. */
 export const bindAccount = ({ device, app }: Place, accountId: string) =>
@@ -20,7 +21,7 @@ export const bindAccount = ({ device, app }: Place, accountId: string) =>
 
 /**
  * Adds an account by its name alone and ties it to the emulator or phone the game is signed in on. For where 护肝宝 cannot
- * read the login itself: Windows, or a phone without Root. The tie is what lets the first run start.
+ * read the login itself: a computer, or a phone without Root. The tie is what lets the first run start.
  */
 export function AddByHand({ gameId, done }: { gameId: string; done?: (account: GameAccount) => void }) {
   const { data } = useConsole();
