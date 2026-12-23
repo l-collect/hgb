@@ -34,6 +34,8 @@ export interface AppWaiting { code: WaitCode | string; text: string; since: numb
 export interface App {
   key: string; gameId: string; name: string; phase: string; currentTask: string | null; queued: number;
   accountId: string | null; defaultAccountId: string | null; switchable: boolean; observed?: ObservedAccount | null;
+  /** The numbers (uid) of the accounts whose login this device keeps itself; absent from Apps that keep none. */
+  savedLogins?: string[] | null;
   waiting?: AppWaiting | null;
 }
 export interface Device {
