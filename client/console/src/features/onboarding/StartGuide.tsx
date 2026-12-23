@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { Device, Game, GameAccount, Job, PresetPlan } from "../../api/types";
 import { Button, Card, join, LiveSwitch, Pill, ui } from "../../components/ui";
-import { ACTIVE, clockText, cycleText, jobStatus, pageWords, platformName } from "../../format";
+import { ACTIVE, clockText, cycleText, isComputer, jobStatus, pageWords, platformName } from "../../format";
 import { Link, paths } from "../../router";
 import { useConsole } from "../../state/context";
 import type { ConsoleData } from "../../state/console";
@@ -97,7 +97,7 @@ function DoneNote({ id, data }: { id: StepId; data: ConsoleData }) {
   return text ? <span className={join(ui.tiny, s.doneNote)}>{text}</span> : null;
 }
 
-const PLATFORMS: [Platform, string, string][] = [["windows", "Windows 电脑", "配 MuMu 模拟器，可多开"], ["android", "安卓手机", "安卓 11 以上"]];
+const PLATFORMS: [Platform, string, string][] = [["windows", "Windows 电脑", "配 MuMu 模拟器，可多开"], ["macos", "Mac 电脑", "M 系列芯片，配 MuMu 模拟器"], ["android", "安卓手机", "安卓 11 以上"]];
 function DeviceStep() {
   const { account } = useConsole();
   const downloads = useDownloads();
@@ -105,7 +105,7 @@ function DeviceStep() {
   return (
     <>
       <div className={s.choices}>
-        {PLATFORMS.map(([platform, name, needs]) => {
+        {PLATFORMS.filter(([platform]) => platform !== "macos" || downloads.macos.version).map(([platform, name, needs]) => {
           const { href, version, mirror } = downloads[platform];
           return (
             <div key={platform} className={s.choice}>
@@ -129,12 +129,12 @@ function GameStep({ devices }: { devices: Device[] }) {
   return (
     <>
       {online.map((device) => {
-        const windows = device.platform.toLowerCase() === "windows";
+        const computer = isComputer(device.platform);
         return (
           <div key={device.id}>
             <span className={ui.tiny}>{device.name} · {platformName(device.platform)}</span>
             <ol className={s.how}>
-              {windows ? <><li>打开 MuMu，进阴阳师登录好</li><li>在护肝宝点「设备 › 添加」，勾上这台模拟器</li></>
+              {computer ? <><li>打开 MuMu，进阴阳师登录好</li><li>在护肝宝点「设备 › 添加」，勾上这台模拟器</li></>
                 : <><li>装好阴阳师并登录</li><li>回到护肝宝，按提示开无障碍</li></>}
             </ol>
           </div>
@@ -197,7 +197,7 @@ function RunStep({ game }: { game: Game }) {
   return (
     <>
       {failed && <span><span className={s.bad}>{failed.taskName}没跑完</span>{failed.detail ? `：${pageWords(failed.detail)}` : ""} <Link to={paths.job(failed.id)}>看经过 ›</Link></span>}
-      {!failed && <span>先把{game.name}停在庭院，跑的时候别碰{place.device.platform.toLowerCase() === "windows" ? "模拟器" : "手机"}</span>}
+      {!failed && <span>先把{game.name}停在庭院，跑的时候别碰{isComputer(place.device.platform) ? "模拟器" : "手机"}</span>}
       <span className={s.line}>
         <Button small variant="primary" disabled={busy !== null} onClick={start}>{busy ? "提交中…" : failed ? "再跑一次" : `跑「${task.name}」`}</Button>
         <Link to={paths.tasks}>换个任务</Link>

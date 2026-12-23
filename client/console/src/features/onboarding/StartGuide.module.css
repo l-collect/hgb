@@ -18,7 +18,7 @@
 .doneNote { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .body { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-bottom: 8px; }
 .body > * { max-width: 100%; }
-.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: min(100%, 560px); }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; width: min(100%, 720px); }
 .choice { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: var(--radius-xl); background: var(--color-sunken); }
 .choice b { font-weight: 500; }
 .choice .line { margin-top: 8px; }

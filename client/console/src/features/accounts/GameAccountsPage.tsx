@@ -5,7 +5,7 @@ import type { Device, Game, GameAccount, LoginReportEvent } from "../../api/type
 import { Button, ButtonLink, Card, CardHead, Empty, Field, Form, join, Message, MoreMenu, Muted, PageHeader, Pill, Popover, Row, RowLink, Segments, ui } from "../../components/ui";
 import { orToast, useAction } from "../../components/useAction";
 import { toast } from "../../components/Toast";
-import { jobHeadline, jobStatus, shortTime, type Tone } from "../../format";
+import { isComputer, jobHeadline, jobStatus, shortTime, type Tone } from "../../format";
 import { leave, Link, navigate, paths, usePath } from "../../router";
 import { awaitLoginReport, type ConsoleData } from "../../state/console";
 import { useConsole } from "../../state/context";
@@ -25,8 +25,8 @@ export function onlineGameDevices(devices: Device[], gameId: string, requireApp 
   return devices.filter((d) => d.online && (d.apps.some((a) => a.gameId === gameId) || (!requireApp && d.apps.length === 0)));
 }
 
-/** Whether 护肝宝 on [device] can read who is signed in to the game: the Windows program cannot, a phone only with Root (one that does not tell may). */
-export const readsLogin = (device: Device) => device.platform.toLowerCase() !== "windows" && (!device.root || device.root.state === "ready");
+/** Whether 护肝宝 on [device] can read who is signed in to the game: the computer programs cannot, a phone only with Root (one that does not tell may). */
+export const readsLogin = (device: Device) => !isComputer(device.platform) && (!device.root || device.root.state === "ready");
 
 /**
  * A text button that does [run] on the one device there is, or, with several, opens them to pick from (the button keeps
