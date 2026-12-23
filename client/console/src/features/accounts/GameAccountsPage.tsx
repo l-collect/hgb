@@ -106,11 +106,25 @@ export function ReportDeviceLoginAction({ gameId, label = "读取登录", primar
   );
 }
 
+/** The devices that keep the account's login themselves, so they can switch to it. */
+export function savedLoginDevices(account: GameAccount, devices: Device[]): Device[] {
+  const { uid } = account;
+  return uid ? devices.filter((dev) => dev.apps.some((app) => app.gameId === account.gameId && app.savedLogins?.includes(uid))) : [];
+}
+/** Where the login is kept: on which device, how many, else in the cloud; null when nowhere. */
+export function savedLoginText(account: GameAccount, devices: Device[]): string | null {
+  const kept = savedLoginDevices(account, devices);
+  if (kept.length) return kept.length === 1 ? `已存在「${kept[0].name}」` : `已存在 ${kept.length} 台设备`;
+  return account.hasLoginSnapshot ? "已存在云端" : null;
+}
+
 export function ApplyAccountLoginAction({ account, label = "下发登录", primary = false, small = true, onNotice }: {
   account: GameAccount; label?: string; primary?: boolean; small?: boolean; onNotice?: (msg: string) => void;
 }) {
   const { data } = useConsole();
-  const candidates = onlineGameDevices(data.devices, account.gameId, true);
+  // A login in the cloud can go to any device; one kept on a device only there.
+  const online = onlineGameDevices(data.devices, account.gameId, true);
+  const candidates = account.hasLoginSnapshot ? online : savedLoginDevices(account, online);
   // Logging the game in as another account replaces whoever is signed in there: ask first, and again when the server
   // says the device is running something (device_busy), then send it anyway.
   const trigger = async (dev: Device) => {
@@ -128,7 +142,7 @@ export function ApplyAccountLoginAction({ account, label = "下发登录", prima
       if (onNotice) onNotice(text); else toast(text, { tone: "ok" });
     });
   };
-  return <DeviceAction label={label} devices={candidates} none="没有装这个游戏的在线设备" primary={primary} small={small} run={(dev) => void trigger(dev)} itemText={(dev) => dev.name} />;
+  return <DeviceAction label={label} devices={candidates} none={account.hasLoginSnapshot ? "没有装这个游戏的在线设备" : "存着它登录的设备不在线"} primary={primary} small={small} run={(dev) => void trigger(dev)} itemText={(dev) => dev.name} />;
 }
 
 /**
@@ -285,6 +299,7 @@ function AccountSummary({ account, accounts, game }: { account: GameAccount; acc
   const { data } = useConsole();
   const pro = usePro();
   const [now, tone] = accountNow(account, data);
+  const saved = savedLoginText(account, data.devices);
   const partners = (account.coopPartnerIds ?? []).map((id) => accounts.find((a) => a.id === id)?.name).filter(Boolean).join("、");
   const popup = game?.interruptions?.[0];
   const popupChoice = popup ? popup.choices.find((c) => c.id === (account.interruptions?.[popup.id] ?? popup.choices[0]?.id))?.name : null;
@@ -297,9 +312,9 @@ function AccountSummary({ account, accounts, game }: { account: GameAccount; acc
         : <Row><span style={{ flex: 1 }}>协战</span><span className={ui.tiny}>{partners || "不带"}</span></Row>}
       <Row>
         <span style={{ flex: 1 }}>登录快照</span>
-        <span className={ui.tiny}>{account.hasLoginSnapshot ? "已存" : "未存"}</span>
+        <span className={ui.tiny}>{saved ?? "未存"}</span>
         {/* 下发 replaces the game's login on a phone, so it lives in 设置, not on this card. */}
-        {!account.hasLoginSnapshot && <ReportDeviceLoginAction gameId={account.gameId} label="读取登录" small />}
+        {!saved && <ReportDeviceLoginAction gameId={account.gameId} label="读取登录" small />}
       </Row>
       {popup && <Row><span style={{ flex: 1 }}>弹窗处理</span><span className={ui.tiny}>{popup.name}：{popupChoice ?? "—"}</span></Row>}
       <Row><span style={{ flex: 1 }}>失败停用</span>{paused.length ? paused.map((name) => <Pill key={name} tone="warn">{name}</Pill>) : <span className={ui.tiny}>—</span>}</Row>

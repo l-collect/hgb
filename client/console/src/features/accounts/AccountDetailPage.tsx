@@ -5,12 +5,12 @@ import { Breadcrumb, Button, Card, CardHead, LiveSelect, PageTabs, Pill, Row, ui
 import { orToast } from "../../components/useAction";
 import { ProLockCard, usePro } from "../../components/Pro";
 import { ask } from "../../components/Confirm";
-import { accountLabel, shortTime } from "../../format";
+import { accountLabel } from "../../format";
 import { Link, navigate, paths } from "../../router";
 import { useConsole } from "../../state/context";
 import { NotFound } from "../ConsolePage";
 import { PagedRuns } from "../jobs/runs";
-import { accountNow, ApplyAccountLoginAction, EditAccount, removeAccount, ReportDeviceLoginAction } from "./GameAccountsPage";
+import { accountNow, ApplyAccountLoginAction, EditAccount, removeAccount, ReportDeviceLoginAction, savedLoginText } from "./GameAccountsPage";
 import { PlanList } from "./Plans";
 import { FollowUps } from "../notices/FollowUps";
 import s from "./Accounts.module.css";
@@ -47,6 +47,7 @@ function AccountSettingsTab({ account, gameName, tasks, interruptions }: { accou
   const { data } = useConsole();
   const pro = usePro();
   const [editing, setEditing] = useState(false);
+  const saved = savedLoginText(account, data.devices);
   const peerAccounts = data.accounts.filter((item) => item.gameId === account.gameId && item.id !== account.id);
   const partner1 = account.coopPartnerIds?.[0] ?? "";
   const partner2 = account.coopPartnerIds?.[1] ?? "";
@@ -57,7 +58,7 @@ function AccountSettingsTab({ account, gameName, tasks, interruptions }: { accou
   const peerName = (a: GameAccount): [string, string] => [a.id, accountLabel(a)];
   const remove = () => void removeAccount(account, () => navigate(paths.accounts, { force: true }));
   const clearSnapshot = async () => {
-    if (!await ask({ title: `清除「${account.name}」的登录快照？`, body: "之后要切到它，得重新读取登录", ok: "清除", danger: true })) return;
+    if (!await ask({ title: `清除「${account.name}」存在云端的登录快照？`, body: "存在手机上的，要在那台手机的 App 里清除", ok: "清除", danger: true })) return;
     await orToast(() => api(`/api/accounts/${enc(account.id)}/login-snapshot`, { method: "DELETE" }), "已清除登录快照");
   };
 
@@ -97,15 +98,13 @@ function AccountSettingsTab({ account, gameName, tasks, interruptions }: { accou
           <span style={{ flex: 1, minWidth: 0 }}>
             登录快照
             <span className={ui.tiny} style={{ display: "block" }}>
-              {account.hasLoginSnapshot
-                ? `已存${account.snapshotUpdatedAt ? ` · ${shortTime(account.snapshotUpdatedAt)}` : ""}`
-                : "未存 · 从在线设备读取"}
+              {saved ?? "未存 · 从在线设备读取"}
             </span>
           </span>
           <span style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-            <ReportDeviceLoginAction gameId={account.gameId} label={account.hasLoginSnapshot ? "重新读取" : "读取登录"} primary={!account.hasLoginSnapshot} small />
-            {account.hasLoginSnapshot && <ApplyAccountLoginAction account={account} label="下发登录" primary small />}
-            {account.hasLoginSnapshot && <Button small onClick={() => void clearSnapshot()}>清除</Button>}
+            <ReportDeviceLoginAction gameId={account.gameId} label={saved ? "重新读取" : "读取登录"} primary={!saved} small />
+            {saved && <ApplyAccountLoginAction account={account} label="下发登录" primary small />}
+            {account.hasLoginSnapshot && <Button small onClick={() => void clearSnapshot()}>清除云端</Button>}
           </span>
         </Row>
       </Card>
