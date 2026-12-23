@@ -25,9 +25,9 @@ on:
         type: string
         default: "0.1.0"
       mac_version:
-        description: dmg 版本号，数字 x.y.z，第一位不能是 0（macOS 要求）
+        description: dmg 版本号，数字 x.y.z（jpackage 不接受第一位是 0，打包时自动换成 1，程序和发布仍用这里填的）
         type: string
-        default: "1.0.0"
+        default: "0.1.0"
       build:
         description: 打哪个安装包
         type: choice
@@ -154,7 +154,7 @@ jobs:
         env:
           VERSION: ${{ inputs.mac_version }}
         run: |
-          [[ "$VERSION" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]] || { echo "dmg 版本号要像 1.2.3 且第一位不是 0，现在是 $VERSION"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "dmg 版本号要像 1.2.3，现在是 $VERSION"; exit 1; }
 
       - name: Checkout private repository (l-collect/hgb-private)
         uses: actions/checkout@v4
@@ -224,6 +224,7 @@ jobs:
             # at all. The dmg is then made here, around the signed app.
             ./gradlew --no-daemon :client:windows:test :client:windows:createDistributable "-PhgbMacVersion=$VERSION"
             app=client/windows/build/compose/binaries/main/app/Hgb.app
+            /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$app/Contents/Info.plist"
             codesign --force --deep --sign - --entitlements client/windows/src/macos/entitlements.plist "$app"
             codesign --verify --deep --strict --verbose=2 "$app"
             codesign -dv "$app" 2>&1 | grep -E "Signature=adhoc|Identifier"
@@ -239,9 +240,11 @@ jobs:
         run: security delete-keychain "$KEYCHAIN" || true
 
       - name: Checksums
+        env:
+          VERSION: ${{ inputs.mac_version }}
         run: |
           mkdir out
-          cp client/windows/build/compose/binaries/main/dmg/*.dmg out/
+          cp client/windows/build/compose/binaries/main/dmg/*.dmg "out/Hgb-$VERSION.dmg"
           (cd out && shasum -a 256 * > SHA256SUMS && cat SHA256SUMS && ls -l)
 
       - uses: actions/upload-artifact@v4
@@ -270,7 +273,9 @@ jobs:
           at=$(mktemp -d); hdiutil attach "out/Hgb-$VERSION.dmg" -nobrowse -readonly -mountpoint "$at"
           ditto "$at/Hgb.app" /Applications/Hgb.app; hdiutil detach "$at"
           codesign --verify --deep --strict /Applications/Hgb.app
-          [ "$(defaults read /Applications/Hgb.app/Contents/Info CFBundleShortVersionString)" = "$VERSION" ]
+          # A build signed by Developer ID keeps jpackage's own number (1.y.z for 0.y.z).
+          shown=$(defaults read /Applications/Hgb.app/Contents/Info CFBundleShortVersionString); echo "版本 $shown"
+          [ "$shown" = "$VERSION" ] || [ "$shown" = "${VERSION/#0./1.}" ]
           open -a /Applications/Hgb.app; sleep 40
           pgrep -fl /Applications/Hgb.app/Contents/MacOS/Hgb
           ls -la ~/Hgb; cat ~/Hgb/log.txt || true
